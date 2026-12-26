@@ -2,7 +2,7 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const saveData = Boolean(navigator.connection && navigator.connection.saveData);
 
-  // One-time subtle section reveal (never hides hero text)
+  // One-time subtle non-blocking section reveal (never blanks sections or hides hero text)
   const revealTargets = Array.from(
     document.querySelectorAll(
       "#capabilities article, #categories .gallery a, #faq > details",
@@ -28,13 +28,13 @@
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           const el = entry.target;
-          el.style.transitionDelay = `${Math.min(idx * 40, 200)}ms`;
+          el.style.transitionDelay = `${Math.min(idx * 25, 100)}ms`;
           idx += 1;
           el.classList.add("is-visible");
           observer.unobserve(el);
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -24px 0px" },
+      { threshold: 0.05, rootMargin: "0px 0px -12px 0px" },
     );
     revealTargets.forEach((el) => revealObserver.observe(el));
   }

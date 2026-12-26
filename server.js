@@ -167,19 +167,98 @@ function requireObjectBody(req) {
   return req.body;
 }
 
+const DEMO_TITLE = "Luna Studio website";
+const DEMO_MESSAGES = [
+  "We need a modern website for our design studio with a product catalogue, online ordering and online payments. Launch ASAP.",
+  "Our audience is local shoppers. No user login. Our budget is ₹90,000.",
+];
+
 function createDemoProject(owner) {
   const p = createProject(owner, true);
-  p.title = "Luna Studio website";
-  addMessage(
-    p,
-    "We need a modern website for our design studio with a product catalogue, online ordering and online payments. Launch ASAP.",
-  );
-  addMessage(
-    p,
-    "Our audience is local shoppers. No user login. Our budget is ₹90,000.",
-  );
+  p.title = DEMO_TITLE;
+  for (const msg of DEMO_MESSAGES) {
+    addMessage(p, msg);
+  }
   projectAnalysis(p);
   return saveProject(owner, p);
+}
+
+let cachedDemoPreview = null;
+function getDemoPreviewData() {
+  if (cachedDemoPreview) return cachedDemoPreview;
+  // Run real analysis purely in-memory on a throwaway object (never persisted to store).
+  const p = {
+    id: "preview",
+    title: DEMO_TITLE,
+    user_titled: true,
+    rev: 0,
+    demo: true,
+    sources: [],
+    analysis: null,
+    history: [],
+    questions: [],
+    changes: [],
+    brief: [],
+    deliverables: [],
+    assistant: [],
+    dismissed: [],
+    hidden_outputs: [],
+    memory: {},
+    hints: [],
+    dirty: false,
+  };
+  for (const msg of DEMO_MESSAGES) {
+    addMessage(p, msg);
+  }
+  projectAnalysis(p);
+  const reqs = p.analysis?.requirements || [];
+  const buckets = [
+    ["confirmed", "Confirmed", "circle-check"],
+    ["unclear", "Unclear", "circle-help"],
+    ["missing", "Missing", "circle-alert"],
+    ["excluded", "Excluded", "circle-minus"],
+  ];
+  const sample = buckets.map(([status, label, ico]) => [
+    label,
+    ico,
+    ...reqs.filter((r) => r.status === status).map((r) => r.title),
+  ]);
+  const byId = new Map(reqs.map((r) => [r.id, r]));
+  const flowRels = (p.analysis?.relationships || [])
+    .filter((e) => (e.type === "dependency" || e.type === "impact") && byId.has(e.source) && byId.has(e.target))
+    .slice(0, 2);
+  const flowNodes = [];
+  for (const e of flowRels) {
+    for (const id of [e.source, e.target]) {
+      const title = byId.get(id)?.title;
+      if (title && !flowNodes.includes(title)) flowNodes.push(title);
+    }
+  }
+  const budgetReq = reqs.find((r) => r.area === "budget");
+  const overviewText =
+    p.brief?.find((b) => b.id === "overview")?.text ||
+    "Create a website for local shoppers with a product catalogue, online ordering and payments.";
+  const budgetText =
+    (budgetReq?.evidence?.[0]?.quote || "").replace(/^.*?(₹[\d,]+).*$/, "$1") ||
+    p.brief?.find((b) => b.id === "budget")?.text ||
+    "";
+  const pendingItems = reqs
+    .filter((r) => r.status === "unclear" || r.status === "missing")
+    .map((r) => r.title);
+  cachedDemoPreview = {
+    title: p.title,
+    messages: DEMO_MESSAGES,
+    sample,
+    flow: flowNodes.length >= 2 ? flowNodes : ["Product catalogue", "Online ordering", "Online payments"],
+    questions: (p.questions || []).slice(0, 4).map((q) => q.text),
+    brief: {
+      title: p.title,
+      summary: `${overviewText} User login is excluded.`,
+      budget: budgetText,
+      pending: pendingItems.slice(0, 4).join(", "),
+    },
+  };
+  return cachedDemoPreview;
 }
 
 // --- API Routes ---
@@ -815,7 +894,7 @@ app.use("/api", api);
 const VALID_TABS = new Set(["request", "review", "relationships", "clarify", "brief"]);
 
 app.get("/", (_req, res) => {
-  res.render("landing");
+  res.render("landing", { demoPreview: getDemoPreviewData() });
 });
 
 app.get("/workspace", (_req, res) => {

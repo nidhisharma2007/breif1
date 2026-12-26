@@ -7,27 +7,53 @@ $("#links").onclick = () => {
   $("#links").classList.remove("show");
   $("#menu").setAttribute("aria-expanded", false);
 };
-const sample = [
-  [
-    "Confirmed",
-    "circle-check",
-    "Online ordering",
-    "Product catalogue",
-    "Online payments",
-    "Local shoppers",
-    "Budget of ₹90,000",
-    "Studio website",
-  ],
-  ["Unclear", "circle-help", "“Modern” design", "“ASAP” launch date"],
-  [
-    "Missing",
-    "circle-alert",
-    "Success criteria",
-    "Platform preferences",
-    "Project constraints",
-  ],
-  ["Excluded", "circle-minus", "User login"],
-];
+const demoPreviewEl = $("#demo-preview-data");
+let demoData = null;
+try {
+  demoData = demoPreviewEl ? JSON.parse(demoPreviewEl.textContent || "null") : null;
+} catch {
+  demoData = null;
+}
+const sample = demoData?.sample?.length
+  ? demoData.sample
+  : [
+      [
+        "Confirmed",
+        "circle-check",
+        "Online ordering",
+        "Product catalogue",
+        "Online payment",
+        "Website project",
+        "Target audience",
+        "Budget",
+      ],
+      ["Unclear", "circle-help", "modern", "ASAP", "Payment gateway & flow"],
+      ["Missing", "circle-alert", "Success criteria", "Constraints", "Responsibilities"],
+      ["Excluded", "circle-minus", "User login"],
+    ];
+const previewMessages = demoData?.messages?.length
+  ? demoData.messages
+  : [
+      "We need a modern website for our design studio with a product catalogue, online ordering and online payments. Launch ASAP.",
+      "Our audience is local shoppers. No user login. Our budget is ₹90,000.",
+    ];
+const previewFlow = demoData?.flow?.length
+  ? demoData.flow
+  : ["Product catalogue", "Online ordering", "Online payment"];
+const previewQuestions = demoData?.questions?.length
+  ? demoData.questions
+  : [
+      "Is there a specific deadline or milestone?",
+      "How will you decide the project is successful?",
+      "What example or measurable standard would define “modern”?",
+    ];
+const previewBrief = demoData?.brief || {
+  title: "Luna Studio website",
+  summary:
+    "Create a website for local shoppers with a product catalogue, online ordering and payments. User login is excluded.",
+  budget: "₹90,000",
+  pending: "modern, ASAP, Payment gateway & flow, Success criteria",
+};
 function preview(tab = 1, selected = 0) {
   $$(".preview-tabs button").forEach((b, i) =>
     b.setAttribute("aria-pressed", i === tab),
@@ -39,7 +65,7 @@ function preview(tab = 1, selected = 0) {
     "Clarify with the client",
     "Final brief",
   ];
-  const [label, ico, ...items] = sample[selected];
+  const [label, ico, ...items] = sample[selected] || sample[0];
   const rows = items
     .map(
       (t) =>
@@ -48,14 +74,14 @@ function preview(tab = 1, selected = 0) {
         '">' +
         icon(ico) +
         "<b>" +
-        t +
+        esc(t) +
         "</b><small>" +
-        label +
+        esc(label) +
         "</small></div>",
     )
     .join("");
   const pages = [
-    '<div class="example-message">We need a modern website for our design studio with a product catalogue, online ordering and online payments. Launch ASAP.</div><div class="example-message">Our audience is local shoppers. No user login. Our budget is ₹90,000.</div>',
+    previewMessages.map((m) => '<div class="example-message">' + esc(m) + "</div>").join(""),
     '<div class="sample-stats">' +
       sample
         .map(
@@ -68,7 +94,7 @@ function preview(tab = 1, selected = 0) {
             (selected === i) +
             '"><span>' +
             icon(ico) +
-            status +
+            esc(status) +
             "</span><strong>" +
             rows.length +
             "</strong></button>",
@@ -77,13 +103,19 @@ function preview(tab = 1, selected = 0) {
       '</div><div class="sample-rows">' +
       rows +
       "</div>",
-    '<p>A change to the catalogue may affect the ordering flow.</p><div class="flow">' +
-      ["Product catalogue", "Online ordering", "Online payments"].join(
-        icon("arrow-right"),
-      ) +
+    '<p>A change to one connected feature may affect the rest of the flow.</p><div class="flow">' +
+      previewFlow.map((t) => esc(t)).join(icon("arrow-right")) +
       "</div><p>Inferred relationships · Confirm the payment flow with the client.</p>",
-    "<ol><li>What date does “ASAP” mean for your launch?</li><li>Which sites show the modern style you like?</li><li>How will you measure the website’s success?</li></ol>",
-    "<h4>Luna Studio website</h4><p>Create a website for local shoppers with a catalogue, online ordering and payments. User login is excluded.</p><b>Budget</b><p>₹90,000</p><b>Decisions pending</b><p>Launch date, visual direction, and success criteria.</p>",
+    "<ol>" + previewQuestions.map((q) => "<li>" + esc(q) + "</li>").join("") + "</ol>",
+    "<h4>" +
+      esc(previewBrief.title) +
+      "</h4><p>" +
+      esc(previewBrief.summary) +
+      "</p>" +
+      (previewBrief.budget ? "<b>Budget</b><p>" + esc(previewBrief.budget) + "</p>" : "") +
+      "<b>Decisions pending</b><p>" +
+      esc(previewBrief.pending) +
+      "</p>",
   ];
   $("#sample-content").innerHTML =
     '<div class="sample-header"><h3>' +

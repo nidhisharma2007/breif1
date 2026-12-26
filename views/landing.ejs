@@ -3,11 +3,11 @@
 <head>
 <%- include('partials/head', { title: 'BriefReady — Crazy about clarity.', csrf }) %>
 <link rel="preload" href="/assets/images/BriefReady-Checklist.png" as="image">
-<link rel="stylesheet" href="/assets/css/landing.css?v=20261226-2">
+<link rel="stylesheet" href="/assets/css/landing.css?v=20261226-8">
 <script defer src="/assets/vendor/lucide.min.js"></script>
 <script defer src="/assets/js/base.js?v=20261226-2"></script>
-<script defer src="/assets/js/landing.js?v=20261226-2"></script>
-<script defer src="/assets/js/noir-motion.js?v=20261226-2"></script>
+<script defer src="/assets/js/landing.js?v=20261226-5"></script>
+<script defer src="/assets/js/noir-motion.js?v=20261226-8"></script>
 </head>
 <body class="br-noir-landing">
 <%
@@ -79,8 +79,8 @@ const faqs = [
 <path d="M98 426C196 520 398 534 504 420" stroke="rgba(255,87,87,0.12)" stroke-width="1.2"/>
 </svg>
 <div class="br-noir-art-stage">
-<img class="br-noir-art-png" src="/assets/images/BriefReady-Checklist.png" alt="" width="800" height="800" decoding="async" fetchpriority="high">
-<video class="br-noir-art-video" data-src="/assets/images/BriefReady-Checklist.webm" poster="/assets/images/BriefReady-Checklist.png" width="800" height="800" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+<img class="br-noir-art-png" src="/assets/images/BriefReady-Checklist.png" alt="" decoding="async" fetchpriority="high">
+<video class="br-noir-art-video" data-src="/assets/images/BriefReady-Checklist.webm" poster="/assets/images/BriefReady-Checklist.png" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
 </div>
 <div class="br-noir-art-shadow"></div>
 </div>
@@ -113,6 +113,7 @@ const faqs = [
 <div class="mt-5"><a class="action blue start" href="/workspace?new=1">Start a Project <i data-lucide="arrow-right"></i></a></div>
 </section>
 </main><footer><%- include('partials/logo') %><% nav.forEach(([id, label]) => { %><a href="#<%= id %>"><%= label %></a><% }); %><span>Crazy about clarity.</span></footer>
+<script type="application/json" id="demo-preview-data"><%- JSON.stringify(typeof demoPreview !== 'undefined' ? demoPreview : null).replace(/</g, '\\u003c') %></script>
 <div id="notice" role="status" aria-live="polite"></div>
 <noscript>Enable JavaScript to work on a project.</noscript>
 </body>

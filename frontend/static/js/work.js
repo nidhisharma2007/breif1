@@ -16,11 +16,15 @@ let p,
   saving,
   cy,
   savedGraphView = null,
+  graphUserInteracted = false,
+  graphFullscreen = false,
+  programmaticViewport = false,
   listMode = false,
   graphLayoutMode = "auto",
   focusedNodeId = "",
   openQuestionEditorId = "",
   questionErrors = {},
+  requestError = "",
   hiddenReviewProposals = new Set(),
   recorder,
   busy = false,
@@ -110,27 +114,83 @@ async function perform(fn, el) {
     if (el) el.disabled = false;
   }
 }
-function sidebar() {
-  $("#shell").classList.toggle(
-    matchMedia("(max-width:900px)").matches ? "drawer" : "collapsed",
-  );
+const drawerQuery = matchMedia("(max-width: 1024px)");
+function syncSidebarA11y() {
+  const shell = $("#shell");
+  const rail = $("#rail");
+  const unfold = $("#unfold");
+  const railToggle = $("#rail-toggle");
+  const isDrawerMode = drawerQuery.matches;
+  const drawerOpen = shell.classList.contains("drawer");
+  const desktopOpen = !shell.classList.contains("collapsed");
+  const isOpen = isDrawerMode ? drawerOpen : desktopOpen;
+  if (unfold) {
+    unfold.setAttribute("aria-expanded", String(isOpen));
+    unfold.setAttribute(
+      "aria-label",
+      isDrawerMode
+        ? drawerOpen ? "Close navigation menu" : "Open navigation menu"
+        : desktopOpen ? "Collapse sidebar" : "Expand sidebar",
+    );
+  }
+  if (railToggle) {
+    railToggle.setAttribute("aria-expanded", String(isOpen));
+    railToggle.setAttribute(
+      "aria-label",
+      isDrawerMode ? "Close navigation menu" : "Collapse sidebar",
+    );
+  }
+  if (rail) {
+    if (isDrawerMode && drawerOpen) {
+      rail.setAttribute("role", "dialog");
+      rail.setAttribute("aria-modal", "true");
+    } else {
+      rail.removeAttribute("role");
+      rail.removeAttribute("aria-modal");
+    }
+  }
+  document.body.classList.toggle("drawer-open", isDrawerMode && drawerOpen);
 }
+function closeDrawer(restoreFocus = false) {
+  const shell = $("#shell");
+  const wasOpen = shell.classList.contains("drawer");
+  if (!wasOpen) return;
+  shell.classList.remove("drawer");
+  syncSidebarA11y();
+  if (restoreFocus && drawerQuery.matches) $("#unfold")?.focus();
+}
+function sidebar() {
+  const shell = $("#shell");
+  const isDrawerMode = drawerQuery.matches;
+  if (isDrawerMode) {
+    const opening = !shell.classList.contains("drawer");
+    shell.classList.toggle("drawer", opening);
+    syncSidebarA11y();
+    if (opening) {
+      requestAnimationFrame(() => ($("#rail-toggle") || $("#rail button"))?.focus());
+    } else {
+      $("#unfold")?.focus();
+    }
+  } else {
+    shell.classList.toggle("collapsed");
+    syncSidebarA11y();
+  }
+}
+drawerQuery.addEventListener?.("change", () => {
+  if (!drawerQuery.matches) $("#shell").classList.remove("drawer");
+  syncSidebarA11y();
+});
+syncSidebarA11y();
 function recent() {
   const q = $("#search").value.toLowerCase();
   $("#recents").innerHTML =
     projects
       .filter((x) => x.title.toLowerCase().includes(q))
-      .map((x) =>
-        button(
-          "open",
-          x.title,
-          "file",
-          x.id,
-          "recent" + (x.id === p.id ? " active" : ""),
-          x.title,
-        ),
-      )
-      .join("") || "<small>No matching projects</small>";
+      .map((x) => {
+        const isActive = x.id === p.id;
+        return `<button type="button" class="recent${isActive ? " active" : ""}" data-act="open" data-id="${esc(x.id)}" title="${esc(x.title)}"${isActive ? ' aria-current="true"' : ""}>${icon("file")}<span class="recent-label">${esc(x.title)}</span></button>`;
+      })
+      .join("") || '<small class="recents-empty">No matching projects</small>';
   icons();
 }
 function saved(text = "Saved") {
@@ -200,13 +260,22 @@ function render() {
   renderInsights();
   if (tab === "relationships" && p.analysis) {
     graph();
-    $("#edge-filter").onchange = graph;
-    $("#find-node").oninput = graph;
+    $("#edge-filter").onchange = () => {
+      savedGraphView = null;
+      graphUserInteracted = false;
+      graph();
+    };
+    $("#find-node").oninput = () => {
+      savedGraphView = null;
+      graphUserInteracted = false;
+      graph();
+    };
     const layoutEl = $("#graph-layout");
     if (layoutEl) {
       layoutEl.onchange = () => {
         graphLayoutMode = layoutEl.value || "auto";
         savedGraphView = null;
+        graphUserInteracted = false;
         graph();
       };
     }
@@ -249,9 +318,15 @@ function workspaceLocation() {
 }
 function navigate(next, push = true) {
   if (recorder) throw Error("Stop recording before changing tabs.");
-  if (tab !== next) briefPane = "proposal";
+  if (tab !== next) {
+    briefPane = "proposal";
+    if (graphFullscreen) {
+      graphFullscreen = false;
+      document.body.classList.remove("graph-fs-open");
+    }
+  }
   tab = next;
-  $("#shell").classList.remove("drawer");
+  closeDrawer(false);
   if (push) history.pushState({}, "", workspacePath());
   render();
   window.scrollTo(0, 0);
@@ -289,12 +364,17 @@ async function openProject(id, options = {}, step = "request", push = true) {
   drafts = draftStore.get(p.id);
   openQuestionEditorId = "";
   questionErrors = {};
+  requestError = "";
   hiddenReviewProposals = new Set();
   edits = editStore.get(p.id);
   filter = "confirmed";
   listMode = false;
   graphLayoutMode = "auto";
   focusedNodeId = "";
+  savedGraphView = null;
+  graphUserInteracted = false;
+  graphFullscreen = false;
+  document.body.classList.remove("graph-fs-open");
   $("#search").value = "";
   navigate(targetStep, shouldPush);
   if (!shouldPush) history.replaceState({}, "", workspacePath());
@@ -428,9 +508,43 @@ async function mutate(path, body = {}, method = "POST", redraw = true) {
   }
   return result;
 }
+const NON_CLIENT_KINDS = new Set(["suggestion", "assistant_question", "assistant"]);
+function hasAnalysableContext(project) {
+  return (project?.sources || []).some(
+    (s) => !s.removed && !s.reply && !NON_CLIENT_KINDS.has(s.kind),
+  );
+}
+function setRequestError(msg = "") {
+  requestError = msg;
+  const errEl = $("#request-error");
+  const compEl = errEl?.previousElementSibling?.classList?.contains("composer")
+    ? errEl.previousElementSibling
+    : $(".composer");
+  const msgEl = $("#message");
+  if (errEl) {
+    errEl.textContent = msg;
+    errEl.hidden = !msg;
+  }
+  if (compEl) compEl.classList.toggle("has-error", Boolean(msg));
+  if (msgEl) {
+    if (msg) {
+      msgEl.setAttribute("aria-invalid", "true");
+      msgEl.setAttribute("aria-describedby", "request-error");
+    } else {
+      msgEl.removeAttribute("aria-invalid");
+      msgEl.removeAttribute("aria-describedby");
+    }
+  }
+}
 async function send() {
   let text = drafts.message;
-  if (!text?.trim()) throw Error("Write a message first.");
+  if (!text?.trim()) {
+    setRequestError("Write a message first.");
+    const msgEl = $("#message");
+    if (msgEl) msgEl.focus();
+    return;
+  }
+  setRequestError("");
   const res = await mutate("/messages", { text }, "POST", false);
   if (res && text === drafts.message) drafts.message = "";
   render();
@@ -1211,6 +1325,13 @@ async function action(act, id) {
     }
     case "analyse": {
       const draftMsg = drafts.message || "";
+      if (!draftMsg.trim() && !hasAnalysableContext(p)) {
+        setRequestError("Add a project request or attachment first.");
+        const msgEl = $("#message");
+        if (msgEl) msgEl.focus();
+        break;
+      }
+      setRequestError("");
       if (draftMsg.trim()) {
         await send();
       }
@@ -1290,12 +1411,14 @@ async function action(act, id) {
     case "focus-node":
       focusedNodeId = id;
       savedGraphView = null;
+      graphUserInteracted = false;
       if (dialog.open) dialog.close();
       navigate("relationships");
       break;
     case "focus-clear":
       focusedNodeId = "";
       savedGraphView = null;
+      graphUserInteracted = false;
       render();
       break;
     case "impact": {
@@ -1492,22 +1615,59 @@ async function action(act, id) {
     }
     case "toggle-list":
       listMode = !listMode;
+      if (listMode && graphFullscreen) {
+        graphFullscreen = false;
+        document.body.classList.remove("graph-fs-open");
+      }
       render();
       break;
+    case "toggle-fullscreen": {
+      graphFullscreen = !graphFullscreen;
+      document.body.classList.toggle("graph-fs-open", graphFullscreen);
+      const panel = $(".graph-panel");
+      if (panel) panel.classList.toggle("graph-fullscreen", graphFullscreen);
+      const btn = $('[data-act="toggle-fullscreen"]');
+      if (btn) {
+        btn.setAttribute("aria-pressed", String(graphFullscreen));
+        btn.setAttribute("aria-label", graphFullscreen ? "Exit fullscreen" : "Fullscreen graph");
+        btn.setAttribute("title", graphFullscreen ? "Exit fullscreen" : "Fullscreen graph");
+        btn.innerHTML = icon(graphFullscreen ? "shrink" : "expand");
+        icons();
+      }
+      requestAnimationFrame(() => {
+        if (cy) {
+          cy.resize();
+          if (!graphUserInteracted) fitGraphViewport();
+        }
+      });
+      break;
+    }
     case "node":
       nodeInfo(id);
       break;
     case "fit":
       savedGraphView = null;
-      if (cy) cy.fit(undefined, 18);
+      graphUserInteracted = false;
+      if (cy) fitGraphViewport();
       break;
     case "zoom-in":
     case "zoom-out":
       if (!cy) break;
-      cy.zoom({
-        level: cy.zoom() * (act === "zoom-in" ? 1.25 : 0.8),
-        renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
-      });
+      graphUserInteracted = true;
+      programmaticViewport = true;
+      try {
+        const nextLevel = Math.min(
+          cy.maxZoom(),
+          Math.max(cy.minZoom(), cy.zoom() * (act === "zoom-in" ? 1.25 : 0.8)),
+        );
+        cy.zoom({
+          level: nextLevel,
+          renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+        });
+        savedGraphView = { zoom: cy.zoom(), pan: cy.pan() };
+      } finally {
+        programmaticViewport = false;
+      }
       break;
     case "submit-reply": {
       const text = drafts.reply || "";
@@ -1550,55 +1710,72 @@ async function action(act, id) {
       break;
     }
     case "open-answer": {
+      const prevScrollX = window.scrollX;
+      const prevScrollY = window.scrollY;
       openQuestionEditorId = id;
       delete questionErrors[id];
       render();
-      setTimeout(() => {
+      window.scrollTo({ left: prevScrollX, top: prevScrollY, behavior: "instant" });
+      requestAnimationFrame(() => {
         const ta = content.querySelector(`textarea[data-answer="${CSS.escape(id)}"]`);
-        ta?.focus();
-      }, 20);
+        ta?.focus({ preventScroll: true });
+      });
       break;
     }
     case "cancel-answer": {
+      const prevScrollX = window.scrollX;
+      const prevScrollY = window.scrollY;
       if (openQuestionEditorId === id) openQuestionEditorId = "";
       delete questionErrors[id];
       render();
+      window.scrollTo({ left: prevScrollX, top: prevScrollY, behavior: "instant" });
+      requestAnimationFrame(() => {
+        const openBtn = content.querySelector(`[data-act="open-answer"][data-id="${CSS.escape(id)}"]`);
+        openBtn?.focus({ preventScroll: true });
+      });
       break;
     }
     case "save-answer": {
+      const prevScrollX = window.scrollX;
+      const prevScrollY = window.scrollY;
       const ta = content.querySelector(`textarea[data-answer="${CSS.escape(id)}"]`);
       const text = ta ? ta.value : drafts["q_" + id] || "";
       drafts["q_" + id] = text;
       delete questionErrors[id];
       if (!text.trim()) {
-        questionErrors[id] = "Enter an answer before saving.";
+        questionErrors[id] = "Enter an answer before reviewing.";
         render();
-        setTimeout(() => content.querySelector(`textarea[data-answer="${CSS.escape(id)}"]`)?.focus(), 20);
+        window.scrollTo({ left: prevScrollX, top: prevScrollY, behavior: "instant" });
+        requestAnimationFrame(() => {
+          content.querySelector(`textarea[data-answer="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+        });
         break;
       }
-      activity("Interpreting answer…");
+      const reviewBtn = content.querySelector(`[data-act="save-answer"][data-id="${CSS.escape(id)}"]`);
+      if (reviewBtn) {
+        reviewBtn.disabled = true;
+        reviewBtn.setAttribute("aria-busy", "true");
+      }
+      activity("Reviewing reply…");
       const wasLive = live();
       try {
-        const res = await api(projectPath() + "/questions/" + id + "/answer", "POST", { text });
-        p = res;
+        await mutate("/clarifications", { text: text.trim(), question_id: id }, "POST", false);
         delete drafts["q_" + id];
         delete questionErrors[id];
         if (wasLive) statusInfo = await api("settings/models");
-        const ar = res.answer_result || {};
-        if (ar.proposal_created) {
-          openQuestionEditorId = "";
-          render();
-          notify("Answer saved for review. Accept to update approved facts.");
-        } else {
-          openQuestionEditorId = id;
-          render();
-          notify(ar.kind === "partial" ? "Partial answer saved — follow-up needed." : "Question kept open — clear answer still needed.");
-        }
-      } catch (err) {
-        // Preserve draft text inside drafts["q_" + id] on error.
-        questionErrors[id] = err.message || "Could not save answer.";
+        openQuestionEditorId = "";
         render();
-        setTimeout(() => content.querySelector(`textarea[data-answer="${CSS.escape(id)}"]`)?.focus(), 20);
+        window.scrollTo({ left: prevScrollX, top: prevScrollY, behavior: "instant" });
+        notify("Proposed update ready for review — approve it to update the brief.");
+      } catch (err) {
+        // Preserve typed text in drafts["q_" + id] and show error inside this card.
+        questionErrors[id] = err.message || "Could not review answer. Please try again.";
+        openQuestionEditorId = id;
+        render();
+        window.scrollTo({ left: prevScrollX, top: prevScrollY, behavior: "instant" });
+        requestAnimationFrame(() => {
+          content.querySelector(`textarea[data-answer="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+        });
       }
       break;
     }
@@ -1915,6 +2092,7 @@ dialog.addEventListener("submit", (e) => {
 $("#files").onchange = (e) => {
   const files = [...e.target.files];
   e.target.value = "";
+  if (files.length && requestError) setRequestError("");
   perform(() => upload(files, e.target.dataset.target === "reply"));
 };
 $("#search").oninput = recent;
@@ -1922,9 +2100,20 @@ content.addEventListener("input", (e) => {
   const t = e.target;
   if (["message", "reply"].includes(t.id)) drafts[t.id] = t.value;
   if (t.dataset.answer) {
-    drafts["q_" + t.dataset.answer] = t.value;
+    const qid = t.dataset.answer;
+    drafts["q_" + qid] = t.value;
+    const submitBtn = content.querySelector(`[data-act="save-answer"][data-id="${CSS.escape(qid)}"]`);
+    if (submitBtn && !busy) submitBtn.disabled = !t.value.trim();
+    if (questionErrors[qid] && t.value.trim()) {
+      delete questionErrors[qid];
+      const errEl = content.querySelector(`#ans_err_${CSS.escape(qid)}`);
+      if (errEl) errEl.remove();
+      t.removeAttribute("aria-invalid");
+      t.removeAttribute("aria-describedby");
+    }
   }
   if (t.id === "message") {
+    if (requestError) setRequestError("");
     clearTimeout(hintTimer);
     hintTimer = setTimeout(showHint, 360);
   }
@@ -1960,8 +2149,24 @@ content.addEventListener("keydown", (e) => {
     e.key === "Enter" &&
     (e.ctrlKey || e.metaKey) &&
     e.target.id === "message"
-  )
+  ) {
     perform(send);
+    return;
+  }
+  const ansQid = e.target?.dataset?.answer;
+  if (ansQid) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      action("cancel-answer", ansQid);
+      return;
+    }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.value.trim()) {
+      e.preventDefault();
+      const btn = content.querySelector(`[data-act="save-answer"][data-id="${CSS.escape(ansQid)}"]`);
+      perform(() => action("save-answer", ansQid), btn);
+    }
+  }
 });
 window.addEventListener("beforeunload", (e) => {
   if (Object.keys(edits).length) {
@@ -1999,10 +2204,40 @@ new ResizeObserver(([entry]) => {
     if (tab === "brief") $$("textarea[data-section]").forEach(resize);
     if (tab === "relationships" && cy) {
       cy.resize();
-      cy.fit(undefined, 18);
+      if (!graphUserInteracted) {
+        fitGraphViewport();
+      }
     }
   });
 }).observe(content);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !dialog.open) {
+    if ($("#shell").classList.contains("drawer")) {
+      closeDrawer(true);
+      return;
+    }
+    if (graphFullscreen) {
+      graphFullscreen = false;
+      document.body.classList.remove("graph-fs-open");
+      const panel = $(".graph-panel");
+      if (panel) panel.classList.remove("graph-fullscreen");
+      const btn = $('[data-act="toggle-fullscreen"]');
+      if (btn) {
+        btn.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-label", "Fullscreen graph");
+        btn.setAttribute("title", "Fullscreen graph");
+        btn.innerHTML = icon("expand");
+        icons();
+      }
+      requestAnimationFrame(() => {
+        if (cy) {
+          cy.resize();
+          if (!graphUserInteracted) fitGraphViewport();
+        }
+      });
+    }
+  }
+});
 document.fonts.ready.then(() => $$("textarea[data-section]").forEach(resize));
 
 function showHint() {

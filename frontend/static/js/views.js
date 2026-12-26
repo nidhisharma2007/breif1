@@ -216,17 +216,25 @@ function attachments(reply) {
 }
 function composer(reply = false) {
   const field = reply ? "reply" : "message";
-  return `<div class="composer">
- <textarea id="${field}" aria-label="${reply ? "Client reply" : "Project request"}" rows="${reply ? 4 : 5}" maxlength="20000" placeholder="${reply ? "Paste a reply from your client…" : "Describe your project, paste a conversation, or add a follow-up…"}">${esc(drafts[field])}</textarea>
+  const reqErr =
+    !reply && typeof requestError === "string" && requestError ? requestError : "";
+  const errHtml = !reply
+    ? `<div id="request-error" class="issue request-error" role="alert"${reqErr ? "" : " hidden"}>${esc(reqErr)}</div>`
+    : "";
+  return `<div class="composer${reqErr ? " has-error" : ""}">
+ <textarea id="${field}" aria-label="${reply ? "Client reply" : "Project request"}"${reqErr ? ' aria-invalid="true" aria-describedby="request-error"' : ""} rows="${reply ? 4 : 5}" maxlength="20000" placeholder="${reply ? "Paste a reply from your client…" : "Describe your project, paste a conversation, or add a follow-up…"}">${esc(drafts[field])}</textarea>
  ${attachments(reply)}
  <div class="bar"><div class="actions">${button("upload", "Attach", "paperclip", field, "minor")}${statusInfo.speech && !p.demo ? tool("record", recorder ? "square" : "mic", "Record or stop voice note", field) : ""}</div>
- ${reply ? button("submit-reply", "Review reply", "arrow-right", "", "action tiny blue") : button("send", "Add message", "arrow-up", "", "action tiny")}</div>
- </div><div class="formats">TXT · MD · Text-based PDF · DOCX · ${statusInfo.max_mb} MB per file (scanned PDFs &amp; images require pasting text${statusInfo.vision ? " or live vision" : ""})${statusInfo.speech && !p.demo ? " · Audio is sent for transcription on upload." : ""}</div>`;
+ ${reply ? button("submit-reply", "Review reply", "arrow-right", "", "action tiny blue") : button("send", "Add message", "arrow-up", "", "action tiny", "Save this text to the conversation without analysing yet")}</div>
+ </div>${errHtml}<div class="formats">Supported files: TXT · MD · Text-based PDF · DOCX · up to ${statusInfo.max_mb} MB per file (scanned PDFs &amp; images require pasting text${statusInfo.vision ? " or live vision" : ""})${statusInfo.speech && !p.demo ? " · Audio is sent for transcription on upload." : ""}</div>`;
 }
 function requestView() {
   let conversation = p.sources.filter(
     (s) => !s.filename && !s.reply && !s.removed,
   );
+  const analyseHint = live()
+    ? "Add message saves notes here. Analyse Project builds the brief and may share this material with Gemini."
+    : "Add message saves notes here. Analyse Project builds your structured brief.";
   return (
     heading(
       "Project request",
@@ -234,9 +242,9 @@ function requestView() {
     ) +
     (conversation.length
       ? `<section class="thread">${conversation.map((s) => `<article class="message"><div class="bar"><b>${esc(s.kind === "message" ? "You" : s.kind === "suggestion" ? "Assistant question" : s.kind)}${s.hint ? " · " + esc(s.hint) : ""}</b><small>${when(s.at)}</small></div><div class="preserve">${esc(s.text)}</div></article>`).join("")}</section>`
-      : `<div class="intro"><div class="spark">${icon("sparkles")}</div><h2>What are you building?</h2><p>Start with a rough idea. You can fill in the gaps later.</p></div>`) +
+      : `<div class="intro"><div class="spark">${icon("sparkles")}</div><div><h2>What are you building?</h2><p>Start with a rough idea — you can fill in gaps later.</p></div></div>`) +
     composer() +
-    `<div class="analyse-row"><p>${live() ? "Analysis may share this request and its files with Gemini while live mode is active." : ""}</p>${button("analyse", "Analyse Project", "sparkles", "", "action blue")}</div>` +
+    `<div class="analyse-row"><p>${analyseHint}</p>${button("analyse", "Analyse Project", "sparkles", "", "action blue analyse-btn")}</div>` +
     '<div id="live-hint" aria-live="polite"></div>' +
     (p.hints?.length
       ? `<section class="panel suggestions"><h3>Details worth adding</h3>${p.hints.map((h) => `<div class="bar"><span>${esc(h.text)}</span>${button("answer", "Answer", "", h.id, "linkish")}${tool("add-hint", "plus", "Add question to conversation", h.id)}${tool("dismiss", "x", "Dismiss suggestion", h.id)}</div>`).join("")}</section>`
@@ -378,42 +386,53 @@ function requirement(r, actions = true) {
     ["missing", "inferred", "unclear", "conflicting"].includes(r.status) &&
     normalizeCompareText(r.question) !== normalizeCompareText(shortExplanation);
   const headerTools = actions
-    ? `<div class="actions">${hasEvidence ? tool("source", "quote", "View source evidence", String(firstEvidenceIdx)) : ""}${tool("impact", "git-fork", "View impact", r.id)}${tool("edit-req", "pencil", "Edit requirement", r.id)}</div>`
+    ? `<div class="actions req-tools">${hasEvidence ? tool("source", "quote", "View source evidence", String(firstEvidenceIdx)) : ""}${tool("impact", "git-fork", "View impact", r.id)}${tool("edit-req", "pencil", "Edit requirement", r.id)}</div>`
     : "";
   const isCompactDesc = shortExplanation.length > 220 && actions;
   const descHtml = shortExplanation
     ? `<p class="preserve${isCompactDesc ? " req-summary-text" : ""}">${esc(shortExplanation)}</p>`
     : "";
-  return `<article class="panel req" data-reqid="${esc(r.id)}"><div class="bar"><div class="req-meta">${badge(r.status, r.status === "conflicting" ? conflictKindLabel(r) : "")} <small>${esc(tags)}</small></div>${headerTools}</div>
- <h3>${esc(r.title)}</h3>${descHtml}
+  const quoteText =
+    firstEvidence && !firstEvidence.visual && firstEvidence.quote
+      ? String(firstEvidence.quote).trim()
+      : "";
+  const quoteNorm = normalizeCompareText(quoteText);
+  const showInlineQuote =
+    actions &&
+    hasEvidence &&
+    Boolean(quoteText) &&
+    r.status !== "conflicting" &&
+    quoteNorm !== titleNorm &&
+    quoteNorm !== descNorm &&
+    quoteNorm !== normalizeCompareText(shortExplanation);
+  const inlineQuoteHtml = showInlineQuote
+    ? `<blockquote class="req-quote"><span class="req-quote-src">${icon("quote")} ${esc(sourceName(item(p.sources, firstEvidence.source)))}</span><p class="preserve">${esc(quoteText.length > 260 ? quoteText.slice(0, 258).trim() + "…" : quoteText)}</p></blockquote>`
+    : "";
+  return `<article class="panel req" data-reqid="${esc(r.id)}"><div class="bar req-head"><div class="req-meta">${badge(r.status, r.status === "conflicting" ? conflictKindLabel(r) : "")} ${tags ? `<small class="req-tags">${esc(tags)}</small>` : ""}</div>${headerTools}</div>
+ <h3>${esc(r.title)}</h3>${descHtml}${inlineQuoteHtml}
  ${conflictSidesHtml}
  ${showQuestion ? `<p class="req-question"><b>${esc(r.question)}</b></p>` : ""}
  ${detailsHtml}
- ${r.status === "conflicting" && actions ? '<div class="actions mt-3">' + button("resolve-conflict", "Resolve conflict", "git-branch", r.id, "action tiny blue") + button("focus-node", "View in graph", "workflow", r.id) + "</div>" : ""}
- ${r.status === "inferred" && actions ? '<div class="actions mt-3">' + button("confirm", "Confirm", "check", r.id) + button("keep", "Keep as possibility", "lightbulb", r.id) + button("reject-req", "Reject", "x", r.id) + "</div>" : ""}</article>`;
+ ${r.status === "conflicting" && actions ? '<div class="actions req-footer-actions mt-3">' + button("resolve-conflict", "Resolve conflict", "git-branch", r.id, "action tiny blue") + button("focus-node", "View in graph", "workflow", r.id) + "</div>" : ""}
+ ${r.status === "inferred" && actions ? '<div class="actions req-footer-actions mt-3">' + button("confirm", "Confirm", "check", r.id) + button("keep", "Keep as possibility", "lightbulb", r.id) + button("reject-req", "Reject", "x", r.id) + "</div>" : ""}</article>`;
 }
 function reviewView() {
   const a = p.analysis;
+  const filterKeys = Object.keys(labels).filter(
+    (key) => key !== "rejected" || a.requirements.some((v) => v.status === key),
+  );
   return (
     heading(
       "Requirement review",
       a.domain,
       button("go", "View brief", "file-text", "brief"),
     ) +
-    `<div class="filters">${Object.keys(labels)
-      .filter(
-        (key) =>
-          key !== "rejected" || a.requirements.some((v) => v.status === key),
-      )
-      .map((k) =>
-        button(
-          "filter",
-          labels[k] + " " + a.requirements.filter((r) => r.status === k).length,
-          symbols[k],
-          k,
-          "chip " + (filter === k ? "selected " + k : ""),
-        ),
-      )
+    `<div class="filters" data-count="${filterKeys.length}" role="group" aria-label="Filter requirements by status">${filterKeys
+      .map((k) => {
+        const count = a.requirements.filter((r) => r.status === k).length;
+        const isSel = filter === k;
+        return `<button type="button" class="chip filter-chip${isSel ? " selected " + k : ""}" data-act="filter" data-id="${esc(k)}" aria-pressed="${isSel}">${icon(symbols[k])}<span class="chip-label">${esc(labels[k])}</span><span class="chip-count">${count}</span></button>`;
+      })
       .join("")}</div>` +
     (a.requirements
       .filter((r) => r.status === filter)
@@ -453,16 +472,75 @@ const GRAPH_LAYOUT_LABELS = {
   cluster: "Cluster (spaced)",
   grid: "Grid",
 };
+function isTouchGraphUI() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse), (max-width: 720px)").matches
+  );
+}
+function canHoverGraph() {
+  return (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function" ||
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches
+  );
+}
+function fitGraphViewport(targetEls = null) {
+  if (!cy) return;
+  const els = targetEls && targetEls.length ? targetEls : cy.elements();
+  if (!els || !els.length) return;
+  const w = cy.width() || 360;
+  const h = cy.height() || 360;
+  const isCompact = w < 520;
+  const pad = isCompact ? 18 : 28;
+  const minInitialZoom = isCompact ? 0.68 : 0.62;
+  const maxInitialZoom = 1.08;
+  programmaticViewport = true;
+  try {
+    if (els.nodes().length <= 1) {
+      cy.zoom(Math.min(1, maxInitialZoom));
+      cy.center(els);
+      return;
+    }
+    cy.fit(els, pad);
+    const z = cy.zoom();
+    if (z < minInitialZoom) {
+      const bb = els.boundingBox();
+      cy.zoom(minInitialZoom);
+      const renderedW = bb.w * minInitialZoom;
+      const renderedH = bb.h * minInitialZoom;
+      const panX =
+        renderedW + pad * 2 <= w
+          ? (w - renderedW) / 2 - bb.x1 * minInitialZoom
+          : pad - bb.x1 * minInitialZoom;
+      const panY =
+        renderedH + pad * 2 <= h
+          ? (h - renderedH) / 2 - bb.y1 * minInitialZoom
+          : pad - bb.y1 * minInitialZoom;
+      cy.pan({ x: panX, y: panY });
+    } else if (z > maxInitialZoom) {
+      cy.zoom(maxInitialZoom);
+      cy.center(els);
+    }
+  } finally {
+    programmaticViewport = false;
+  }
+}
 function graphView() {
   const allNodes = nodes();
   const allEdges = dedupeEdges(p.analysis?.relationships || []);
   const inferredCount = allEdges.filter((e) => e.status === "inferred").length;
   const conflictCount = allEdges.filter((e) => e.type === "conflict").length;
   const focused = focusedNodeId ? item(allNodes, focusedNodeId) : null;
+  const isFs = typeof graphFullscreen !== "undefined" && graphFullscreen;
+  const touchHint = isTouchGraphUI()
+    ? "Tap any item for details · Drag to pan"
+    : "Hover any item to highlight its links";
   const focusBar = focused
     ? `<div class="bar mb-2"><small><b>Focused on:</b> ${esc(focused.title)} and direct connections</small>${button("focus-clear", "Show full overview", "maximize-2", "", "action tiny blue")}</div>`
     : "";
-  const countsBar = `<div class="bar mb-2"><small>${allNodes.length} items · ${allEdges.length} links · ${inferredCount} inferred · ${conflictCount} conflicts</small><small>${focused ? "Concentric ring around focused item" : "Hover any item to highlight its links"}</small></div>`;
+  const countsBar = `<div class="bar graph-counts-bar mb-2"><small>${allNodes.length} items · ${allEdges.length} links · ${inferredCount} inferred · ${conflictCount} conflicts</small><small>${focused ? "Concentric ring around focused item" : touchHint}</small></div>`;
   const legendBar = listMode
     ? ""
     : `<div class="graph-legend" aria-label="Graph legend">
@@ -475,7 +553,7 @@ function graphView() {
         <span class="graph-legend-sep" aria-hidden="true"></span>
         <span class="graph-legend-item"><span class="graph-line-sample solid"></span>Verified</span>
         <span class="graph-legend-item"><span class="graph-line-sample dashed"></span>Inferred</span>
-        <span class="graph-legend-item"><span class="graph-line-sample conflict"></span>Conflict link</span>
+        <span class="graph-legend-item"><span class="graph-line-sample conflict"></span>Conflict</span>
       </div>`;
   const currentLayout = typeof graphLayoutMode === "string" && GRAPH_LAYOUT_LABELS[graphLayoutMode] ? graphLayoutMode : "auto";
   const layoutSelect = listMode
@@ -483,14 +561,19 @@ function graphView() {
     : `<select id="graph-layout" aria-label="Graph layout">${Object.entries(GRAPH_LAYOUT_LABELS)
         .map(([k, lbl]) => `<option value="${k}"${k === currentLayout ? " selected" : ""}>${esc(lbl)}</option>`)
         .join("")}</select>`;
+  const fsBtn = listMode
+    ? ""
+    : `<button type="button" class="tool" data-act="toggle-fullscreen" title="${isFs ? "Exit fullscreen" : "Fullscreen graph"}" aria-label="${isFs ? "Exit fullscreen" : "Fullscreen graph"}" aria-pressed="${isFs}">${icon(isFs ? "shrink" : "expand")}</button>`;
+  const graphToolBtns = listMode
+    ? ""
+    : `<div class="graph-tool-btns">${tool("zoom-in", "plus", "Zoom in")}${tool("zoom-out", "minus", "Zoom out")}${tool("fit", "maximize", "Fit graph")}${fsBtn}</div>`;
   return (
     heading(
       "Relationships",
       "Select a requirement or connection to explore prerequisites, impacts, inferred links, and conflicts.",
-      `<button type="button" class="action tiny" data-act="toggle-list" aria-pressed="${listMode}">${icon(listMode ? "workflow" : "list")}${listMode ? "Graph" : "List"}</button>`,
+      `<button type="button" class="action tiny graph-view-toggle" data-act="toggle-list" aria-pressed="${listMode}">${icon(listMode ? "workflow" : "list")}${listMode ? "Graph view" : "List view"}</button>`,
     ) +
-    `<div class="panel graph-panel">${focusBar}${countsBar}<div class="actions graph-tools"><input id="find-node" type="search" aria-label="Search nodes" placeholder="Search nodes"><select id="edge-filter" aria-label="Relationship type">${["all", "dependency", "impact", "shared", "conflict", "delivery"].map((k) => '<option value="' + k + '">' + (k === "all" ? "All relationships" : EDGE_LABELS[k] || k) + "</option>").join("")}</select>${layoutSelect}
- ${listMode ? "" : tool("zoom-in", "plus", "Zoom in") + tool("zoom-out", "minus", "Zoom out") + tool("fit", "maximize", "Fit graph")}</div>${legendBar}
+    `<div class="panel graph-panel${isFs ? " graph-fullscreen" : ""}">${focusBar}${countsBar}<div class="actions graph-tools"><input id="find-node" type="search" aria-label="Search nodes" placeholder="Search nodes"><select id="edge-filter" aria-label="Relationship type">${["all", "dependency", "impact", "shared", "conflict", "delivery"].map((k) => '<option value="' + k + '">' + (k === "all" ? "All relationships" : EDGE_LABELS[k] || k) + "</option>").join("")}</select>${layoutSelect}${graphToolBtns}</div>${legendBar}
  <div id="map"></div><div id="map-detail"></div></div>`
   );
 }
@@ -597,23 +680,33 @@ function graph() {
     shared: "#8b5cf6",
   };
   const delivIds = new Set((p.deliverables || []).map((d) => d.id));
-  const denseGraph = edges.length > 10;
+  const denseGraph = edges.length > 12;
+  const containerW = host.clientWidth || 720;
+  const containerH = host.clientHeight || 480;
+  const containerAspect = containerW / Math.max(containerH, 1);
+
+  const makeGridLayout = (count) => {
+    const idealCols = Math.round(Math.sqrt(count * Math.max(0.55, Math.min(2.2, containerAspect)) * 0.92));
+    const cols = Math.max(1, Math.min(count, idealCols));
+    return {
+      name: "grid",
+      cols,
+      padding: 24,
+      avoidOverlap: true,
+      avoidOverlapPadding: 20,
+      nodeDimensionsIncludeLabels: true,
+      condense: true,
+    };
+  };
 
   let layoutConfig;
   if (visible.length <= 1 || edges.length === 0 || mode === "grid") {
-    layoutConfig = {
-      name: "grid",
-      padding: 54,
-      avoidOverlap: true,
-      avoidOverlapPadding: 28,
-      nodeDimensionsIncludeLabels: true,
-      condense: false,
-    };
+    layoutConfig = makeGridLayout(visible.length);
   } else if (focusedNodeId && mode === "auto") {
     layoutConfig = {
       name: "concentric",
-      padding: 64,
-      minNodeSpacing: 52,
+      padding: 32,
+      minNodeSpacing: 34,
       avoidOverlap: true,
       nodeDimensionsIncludeLabels: true,
       concentric: (node) => (node.id() === focusedNodeId ? 10 : 2),
@@ -623,8 +716,8 @@ function graph() {
     layoutConfig = {
       name: "breadthfirst",
       directed: true,
-      spacingFactor: 1.72,
-      padding: 58,
+      spacingFactor: containerW < 520 ? 1.1 : 1.18,
+      padding: 26,
       avoidOverlap: true,
       nodeDimensionsIncludeLabels: true,
       maximal: false,
@@ -633,15 +726,15 @@ function graph() {
     layoutConfig = {
       name: "cose",
       animate: false,
-      padding: 64,
-      nodeRepulsion: 260000,
-      idealEdgeLength: 195,
-      edgeElasticity: 120,
-      nestingFactor: 1.2,
-      gravity: 0.25,
-      numIter: 600,
-      nodeOverlap: 32,
-      componentSpacing: 110,
+      padding: 28,
+      nodeRepulsion: 120000,
+      idealEdgeLength: 130,
+      edgeElasticity: 100,
+      nestingFactor: 1.1,
+      gravity: 0.55,
+      numIter: 500,
+      nodeOverlap: 26,
+      componentSpacing: 52,
       avoidOverlap: true,
       nodeDimensionsIncludeLabels: true,
     };
@@ -649,9 +742,12 @@ function graph() {
 
   cy = cytoscape({
     container: host,
-    minZoom: 0.16,
-    maxZoom: 2.7,
-    wheelSensitivity: 0.25,
+    minZoom: 0.3,
+    maxZoom: 2.5,
+    wheelSensitivity: 0.22,
+    userZoomingEnabled: true,
+    userPanningEnabled: true,
+    boxSelectionEnabled: false,
     layout: layoutConfig,
     elements: [
       ...visible.map((n) => {
@@ -660,7 +756,7 @@ function graph() {
         const subParts = [n.status];
         if (isDeliv) subParts.push("deliverable");
         else if (n.phase) subParts.push(n.phase);
-        const shortTitle = n.title.length > 38 ? n.title.slice(0, 36).trim() + "…" : n.title;
+        const shortTitle = n.title.length > 44 ? n.title.slice(0, 42).trim() + "…" : n.title;
         return {
           data: {
             id: n.id,
@@ -685,22 +781,23 @@ function graph() {
         selector: "node",
         style: {
           label: "data(label)",
-          "font-size": 11.5,
+          "font-size": 13,
           "line-height": 1.32,
           "text-wrap": "wrap",
-          "text-max-width": 154,
-          "font-family": "Inter",
+          "text-max-width": 170,
+          "font-family": '"Helvetica Neue", Helvetica, Arial, system-ui, sans-serif',
           "font-weight": 500,
           "text-valign": "center",
           "text-halign": "center",
           "background-color": "data(bgColor)",
           "border-color": "data(borderColor)",
-          "border-width": 2,
+          "border-width": 2.2,
           color: "#142449",
           shape: "round-rectangle",
-          width: 176,
-          height: 80,
-          padding: 10,
+          width: 196,
+          height: 84,
+          padding: 12,
+          "overlay-padding": 6,
           "transition-property": "opacity, border-width, border-color",
           "transition-duration": "120ms",
         },
@@ -709,28 +806,29 @@ function graph() {
         selector: 'node[kind="deliverable"]',
         style: {
           shape: "cut-rectangle",
-          "border-width": 2.4,
+          "border-width": 2.5,
         },
       },
       {
         selector: "edge",
         style: {
           label: "data(label)",
-          "font-size": 9.5,
+          "font-size": 10.5,
           "text-rotation": "autorotate",
-          "text-opacity": denseGraph ? 0 : 0.85,
-          "text-background-opacity": denseGraph ? 0 : 0.94,
+          "text-opacity": denseGraph ? 0 : 0.9,
+          "text-background-opacity": denseGraph ? 0 : 0.95,
           "text-background-color": "#ffffff",
           "text-background-padding": 3,
           "text-background-shape": "roundrectangle",
           color: "#435574",
           "line-color": "data(lineColor)",
-          width: 1.9,
+          width: 2.1,
+          "overlay-padding": 10,
           "arrow-scale": 1.05,
           "target-arrow-shape": "triangle",
           "target-arrow-color": "data(lineColor)",
           "curve-style": "bezier",
-          "control-point-step-size": 48,
+          "control-point-step-size": 44,
           "edge-distances": "node-position",
           "source-distance-from-node": 2,
           "target-distance-from-node": 3,
@@ -776,51 +874,89 @@ function graph() {
     ],
   });
 
-  // Hover highlights a node and its immediate connections while dimming clutter.
+  // In auto layout, avoid ultra-wide single-row trees that waste vertical canvas and shrink nodes.
+  if (mode === "auto" && !focusedNodeId && visible.length > 3 && layoutConfig.name === "breadthfirst") {
+    const bb = cy.elements().boundingBox();
+    const layoutAspect = bb.w / Math.max(bb.h, 1);
+    if (layoutAspect > Math.max(2.15, containerAspect * 1.55)) {
+      cy.layout(makeGridLayout(visible.length)).run();
+    }
+  }
+
+  // Hover highlights a node and its immediate connections on pointer devices only.
   const clearHighlight = () => {
     if (!cy) return;
     cy.elements().removeClass("dimmed highlighted");
   };
-  cy.on("mouseover", "node", (evt) => {
-    const target = evt.target;
-    const neighborhood = target.closedNeighborhood();
-    cy.elements().addClass("dimmed");
-    neighborhood.removeClass("dimmed").addClass("highlighted");
-  });
-  cy.on("mouseout", "node", clearHighlight);
-  cy.on("mouseover", "edge", (evt) => {
-    const edge = evt.target;
-    cy.elements().addClass("dimmed");
-    edge.removeClass("dimmed").addClass("highlighted");
-    edge.connectedNodes().removeClass("dimmed").addClass("highlighted");
-  });
-  cy.on("mouseout", "edge", clearHighlight);
+  if (canHoverGraph()) {
+    cy.on("mouseover", "node", (evt) => {
+      const target = evt.target;
+      const neighborhood = target.closedNeighborhood();
+      cy.elements().addClass("dimmed");
+      neighborhood.removeClass("dimmed").addClass("highlighted");
+    });
+    cy.on("mouseout", "node", clearHighlight);
+    cy.on("mouseover", "edge", (evt) => {
+      const edge = evt.target;
+      cy.elements().addClass("dimmed");
+      edge.removeClass("dimmed").addClass("highlighted");
+      edge.connectedNodes().removeClass("dimmed").addClass("highlighted");
+    });
+    cy.on("mouseout", "edge", clearHighlight);
+  }
 
   cy.on("tap", "node", (evt) => nodeInfo(evt.target.id()));
   cy.on("tap", "edge", (evt) => openEdgeModal(evt.target.data()));
+  cy.on("zoom pan", () => {
+    if (programmaticViewport || !cy) return;
+    graphUserInteracted = true;
+    savedGraphView = { zoom: cy.zoom(), pan: cy.pan() };
+  });
+
   if (focusedNodeId) {
     const focusEl = cy.getElementById(focusedNodeId);
     if (focusEl && focusEl.length) {
       focusEl.select();
-      cy.fit(cy.elements(), 56);
+      fitGraphViewport(cy.elements());
     }
   } else if (q) {
     const matchedEls = cy.nodes().filter((ele) => matching.some((m) => m.id === ele.id()));
     if (matchedEls.length) {
       matchedEls.select();
-      cy.fit(matchedEls, 72);
+      fitGraphViewport(matchedEls);
     }
-  } else if (savedGraphView && savedGraphView.zoom >= 0.16 && savedGraphView.zoom <= 2.7) {
-    cy.zoom(savedGraphView.zoom);
-    cy.pan(savedGraphView.pan);
+  } else if (
+    savedGraphView &&
+    graphUserInteracted &&
+    savedGraphView.zoom >= 0.3 &&
+    savedGraphView.zoom <= 2.5
+  ) {
+    programmaticViewport = true;
+    try {
+      cy.zoom(savedGraphView.zoom);
+      cy.pan(savedGraphView.pan);
+    } finally {
+      programmaticViewport = false;
+    }
   } else {
-    cy.fit(cy.elements(), 48);
+    fitGraphViewport(cy.elements());
   }
   const detailParts = [];
+  const touchUI = isTouchGraphUI();
   if (focusedNodeId) {
-    detailParts.push("Showing focused node in a concentric ring with direct neighbors. Click Show full overview to see all items.");
+    detailParts.push(
+      touchUI
+        ? "Showing focused node with direct connections. Tap Show full overview to see all items."
+        : "Showing focused node in a concentric ring with direct neighbors. Click Show full overview to see all items.",
+    );
   } else if (denseGraph) {
-    detailParts.push("Edge labels hide automatically on busy graphs — hover or click any node or line to inspect details.");
+    detailParts.push(
+      touchUI
+        ? "Edge labels hide on busy graphs — tap any node or line for details. Drag to pan, pinch to zoom."
+        : "Edge labels hide automatically on busy graphs — hover or click any node or line to inspect details.",
+    );
+  } else if (touchUI) {
+    detailParts.push("Tap any node or line for details. Drag to pan, pinch or use +/− to zoom.");
   }
   detailParts.push(
     edges.length
@@ -886,23 +1022,23 @@ function clarifyView() {
   const openEditorId = typeof openQuestionEditorId !== "undefined" ? openQuestionEditorId : "";
   const qErrors = typeof questionErrors !== "undefined" ? questionErrors : {};
   const hiddenSet = typeof hiddenReviewProposals !== "undefined" ? hiddenReviewProposals : new Set();
+  const submittedReplies = p.sources.filter((s) => s.reply && s.submitted);
   return (
     heading(
       "Client clarification",
       "Review the client’s reply before applying any changes.",
       button("copy-questions", "Copy all", "copy"),
     ) +
-    `<h3>Client reply</h3>${composer(true)}
+    `<section class="panel clarify-reply-panel"><div class="bar clarify-reply-head"><h3>Client reply</h3><small>Changes are proposed for review before updating the brief</small></div>${composer(true)}</section>
  <div id="proposals">${changes.map((c) => renderProposalCard(c, false)).join("")}</div>
- <details class="mb-4"><summary>Original replies</summary>${
-   p.sources
-     .filter((s) => s.reply && s.submitted)
+ <details class="panel original-replies"><summary>Original replies <small class="reply-count">${submittedReplies.length}</small></summary><div class="original-replies-list">${
+   submittedReplies
      .map((s) =>
        button("file", s.filename || s.text, "quote", s.id, "memory-link"),
      )
-     .join("") || "No replies yet."
- }</details>
- <h2>Questions</h2>${
+     .join("") || '<p class="mb-0">No replies yet.</p>'
+ }</div></details>
+ <div class="clarify-questions-head"><h2>Questions</h2><small>${questions.length} active</small></div>${
    questions
      .map((q) => {
        const linkedReq = item(p.analysis.requirements, q.related);
@@ -918,13 +1054,13 @@ function clarifyView() {
        );
        const closedHint =
          q.status === "manually_closed"
-           ? `<p><small><b>Note:</b> Manually closed without approved client evidence (${esc(q.manual_close_reason || "no reason recorded")}). The linked requirement is not auto-confirmed and readiness is unchanged.</small></p>`
+           ? `<p class="q-note"><small><b>Note:</b> Manually closed without approved client evidence (${esc(q.manual_close_reason || "no reason recorded")}). The linked requirement is not auto-confirmed and readiness is unchanged.</small></p>`
            : "";
        const followUpHtml = q.follow_up
-         ? `<p><small><b>Follow-up needed:</b> ${esc(q.follow_up)}</small></p>`
+         ? `<p class="q-followup"><small><b>Follow-up needed:</b> ${esc(q.follow_up)}</small></p>`
          : "";
        const answerHistoryHtml = qHist.length
-         ? `<details class="mt-2"><summary><small>Answer history (${qHist.length})</small></summary><div class="mt-2">${qHist
+         ? `<details class="req-details mt-2"><summary><small>Answer history (${qHist.length})</small></summary><div class="req-details-body">${qHist
              .slice()
              .reverse()
              .map((ev) => {
@@ -936,7 +1072,7 @@ function clarifyView() {
              })
              .join("")}</div></details>`
          : responses.length
-           ? `<details class="mt-2" ${!isClosed ? "open" : ""}><summary><small>Earlier responses (${responses.length})</small></summary><div class="mt-2">${responses
+           ? `<details class="req-details mt-2" ${!isClosed ? "open" : ""}><summary><small>Earlier responses (${responses.length})</small></summary><div class="req-details-body">${responses
                .map(
                  (r) =>
                    `<p><small><b>${esc(r.kind)}${r.decision && r.decision !== "unresolved" ? " · " + esc(r.decision) : ""}</b>: “${esc(r.text)}”${r.note ? " — " + esc(r.note) : ""}</small></p>`,
@@ -944,12 +1080,12 @@ function clarifyView() {
                .join("")}</div></details>`
            : "";
        const inlineEditorHtml = isExpanded
-         ? `<div class="panel mt-3" data-inline-editor="${esc(q.id)}">
- <label class="field" for="ans_${esc(q.id)}">Client answer for ${esc(linkedReq?.title || "this question")}
- <textarea id="ans_${esc(q.id)}" data-answer="${esc(q.id)}" rows="3" maxlength="4000" placeholder="Enter the client's answer (e.g. 20 January 2027, ₹35,000, or a follow-up detail)">${esc(draftVal)}</textarea></label>
- ${errMsg ? `<div class="issue" role="alert">${esc(errMsg)}</div>` : ""}
- <small>${linkedReq ? "Linked to: " + esc(linkedReq.title) : "Applies to this question"}</small>
- <div class="actions mt-2">${button("save-answer", "Save answer", "check", q.id, "action tiny blue")}${button("cancel-answer", "Cancel", "x", q.id, "minor")}</div>
+         ? `<div class="panel q-inline-editor mt-3" data-inline-editor="${esc(q.id)}">
+ <label class="field" for="ans_${esc(q.id)}">Your answer<small class="q-editor-question">Automatically paired with: “${esc(q.text)}”</small>
+ <textarea id="ans_${esc(q.id)}" data-answer="${esc(q.id)}" rows="3" maxlength="4000"${errMsg ? ` aria-invalid="true" aria-describedby="ans_err_${esc(q.id)}"` : ""} placeholder="Enter the client's answer (e.g. 20 January 2027, ₹35,000, or a follow-up detail)">${esc(draftVal)}</textarea></label>
+ ${errMsg ? `<div id="ans_err_${esc(q.id)}" class="issue q-inline-error" role="alert">${esc(errMsg)}</div>` : ""}
+ <small class="q-editor-note">${linkedReq ? "Linked to " + esc(linkedReq.title) + " · " : ""}Changes are proposed for your approval before updating the brief.</small>
+ <div class="actions q-editor-actions mt-2"><button type="button" class="action tiny blue" data-act="save-answer" data-id="${esc(q.id)}"${!draftVal.trim() ? " disabled" : ""}>${icon("arrow-right")}Review answer</button>${button("cancel-answer", "Cancel", "x", q.id, "minor")}</div>
 </div>`
          : "";
        const answerBtn = !isClosed
@@ -958,16 +1094,16 @@ function clarifyView() {
        const pendingHtml = pendingLinked.map((c) => renderProposalCard(c, true)).join("");
        const decisionNote =
          q.last_decision === "rejected"
-           ? " · last proposal rejected"
+           ? "Last proposal rejected"
            : q.last_decision === "approved"
-             ? " · last proposal accepted"
+             ? "Last proposal accepted"
              : q.last_decision === "undone"
-               ? " · last proposal undone"
+               ? "Last proposal undone"
                : "";
-       return `<article class="panel req" data-qid="${esc(q.id)}"><small>${esc(q.priority)} priority · <b>${esc(statusLbl)}</b>${linkedReq ? " · " + esc(linkedReq.title) : ""}${esc(decisionNote)}</small><h3>${esc(q.text)}</h3><p>${esc(q.reason)}</p>${closedHint}${followUpHtml}${answerHistoryHtml}${inlineEditorHtml}${pendingHtml}<div class="actions mt-2">
- ${answerBtn}${button("answered", isClosed ? "Reopen" : "Mark answered", "check", q.id)}${tool("edit-q", "pencil", "Edit question", q.id)}${tool("copy-q", "copy", "Copy question", q.id)}${button("simplify", "Simplify", "", q.id, "minor")}${tool("regenerate", "refresh-cw", "Regenerate question", q.id)}${tool("remove-q", "trash-2", "Remove question", q.id)}</div></article>`;
+       const priorityKey = String(q.priority || "medium").toLowerCase();
+       return `<article class="panel req q-card" data-qid="${esc(q.id)}"><div class="q-meta"><span class="q-priority priority-${esc(priorityKey)}">${esc(q.priority)} priority</span><span class="q-status status-${esc(q.status)}">${esc(statusLbl)}</span>${linkedReq ? `<small class="q-linked">${esc(linkedReq.title)}</small>` : ""}${decisionNote ? `<small class="q-decision">${esc(decisionNote)}</small>` : ""}</div><h3 class="q-title">${esc(q.text)}</h3><p class="q-reason">${esc(q.reason)}</p>${closedHint}${followUpHtml}${answerHistoryHtml}${inlineEditorHtml}${pendingHtml}<div class="q-actions"><div class="q-actions-primary">${answerBtn}${button("answered", isClosed ? "Reopen" : "Mark answered", "check", q.id)}</div><div class="q-actions-secondary">${button("simplify", "Simplify", "", q.id, "minor")}${tool("edit-q", "pencil", "Edit question", q.id)}${tool("copy-q", "copy", "Copy question", q.id)}${tool("regenerate", "refresh-cw", "Regenerate question", q.id)}</div><div class="q-actions-danger">${button("remove-q", "", "trash-2", q.id, "tool tool-danger", "Remove question")}</div></div></article>`;
      })
-     .join("") || "<p>No questions to resolve.</p>"
+     .join("") || '<div class="panel empty">No questions to resolve.</div>'
  }`
   );
 }
@@ -1069,13 +1205,17 @@ function briefView(preview = false, snapshot = null) {
   const notes = view === "notes";
   const controls = preview
     ? ""
-    : '<div class="actions toolbar">' +
+    : `<div class="actions toolbar brief-toolbar${notes ? " notes-pane-toolbar" : ""}">` +
       (notes
-        ? button("check-brief", "Check brief", "shield-alert", "", "action tiny blue") +
+        ? '<div class="toolbar-primary">' +
+          button("check-brief", "Check brief", "shield-alert", "", "action tiny blue") +
           button("copy-notes", "Copy notes", "copy") +
+          '</div><div class="toolbar-exports">' +
           button("pdf", "PDF with notes", "download") +
-          button("docx", "DOCX with notes", "download")
-        : button("check-brief", "Check brief", "shield-alert", "", "action tiny blue") +
+          button("docx", "DOCX with notes", "download") +
+          "</div>"
+        : '<div class="toolbar-primary">' +
+          button("check-brief", "Check brief", "shield-alert", "", "action tiny blue") +
           button("preview", "Preview", "eye") +
           button(
             "copy-brief",
@@ -1085,8 +1225,10 @@ function briefView(preview = false, snapshot = null) {
             "action tiny",
             "Copy brief as a single project instruction",
           ) +
+          '</div><div class="toolbar-exports">' +
           button("pdf", "PDF", "download") +
-          button("docx", "DOCX", "download")) +
+          button("docx", "DOCX", "download") +
+          "</div>") +
       "</div>";
   const draftBanner =
     unsyncedSections.length && !preview
@@ -1102,11 +1244,17 @@ function briefView(preview = false, snapshot = null) {
   const sectionsHTML = sections
     .map((s) => {
       const hasFactUpdates = !preview && Array.isArray(s.pending_fact_updates) && s.pending_fact_updates.length > 0;
-      return `<section class="section" data-brief-section="${esc(s.id)}"><div class="bar"><h3>${esc(s.title)}</h3>${preview ? "" : sectionTools(s)}</div>
+      const isInstruction = s.id === "instruction";
+      const instHint =
+        isInstruction && !preview
+          ? '<p class="brief-section-hint">Single copy-paste paragraph summarizing the agreed brief.</p>'
+          : "";
+      return `<section class="section${isInstruction ? " section-instruction" : ""}" data-brief-section="${esc(s.id)}"><div class="bar section-head"><h3>${esc(s.title)}</h3>${preview ? "" : `<div class="section-tools">${sectionTools(s)}</div>`}</div>
+ ${instHint}
  ${s.previous && !preview && !s.changed ? button("previous-instruction", "Compare previous draft", "git-compare", s.id, "linkish") : ""}
  ${s.changed && !preview ? button("regen-section", "Project updated · Compare (Keep mine / Use updated / Merge)", "git-compare", s.id, "linkish") : ""}
  ${hasFactUpdates ? button("reconcile-section", `Draft saved · Review ${s.pending_fact_updates.length} change(s) (Apply / Keep / Merge)`, "git-compare", s.id, "linkish") : ""}
- ${preview ? '<div class="preserve text-break">' + esc(s.text) + "</div>" : `<textarea rows="1" data-section="${s.id}" aria-label="${esc(s.title)}">${esc(edits[s.id] ?? s.text)}</textarea>`}</section>`;
+ ${preview ? '<div class="preserve text-break brief-preview-text">' + esc(s.text) + "</div>" : `<textarea rows="1" data-section="${s.id}" aria-label="${esc(s.title)}">${esc(edits[s.id] ?? s.text)}</textarea>`}</section>`;
     })
     .join("");
   const pendingPreviewHtml =
@@ -1119,6 +1267,6 @@ function briefView(preview = false, snapshot = null) {
     toolbar +
     draftBanner +
     controls +
-    `<div class="paper ${notes ? "notes-pane" : ""}"><div class="paperhead"><img width="22" src="${assetsHref}images/mark.svg" alt="">BriefReady <small>${notes ? "Project notes" : isDraftDoc ? "Draft project brief" : "Project brief"}</small></div>${sectionsHTML || "<p>There are no supporting notes yet.</p>"}${previewExtra}</div>`
+    `<div class="paper brief-paper ${notes ? "notes-pane" : ""}"><div class="paperhead"><img width="22" height="22" src="${assetsHref}images/mark.svg" alt="">BriefReady <small>${notes ? "Project notes" : isDraftDoc ? "Draft project brief" : "Project brief"}</small></div>${sectionsHTML || "<p>There are no supporting notes yet.</p>"}${previewExtra}</div>`
   );
 }
