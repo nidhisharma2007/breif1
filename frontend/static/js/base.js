@@ -63,9 +63,29 @@ const requestApi = window.briefReadyCloud ||
   ((path, options) => fetch("/api/" + path, options));
 const workspaceHref = window.briefReadyCloud ? "workspace.html" : "/workspace";
 const assetsHref = window.briefReadyCloud ? "assets/" : "/assets/";
+function isInFrame() {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+function syncCsrfFromResponse(response) {
+  const tokenEl = $("meta[name=csrf-token]");
+  const freshToken = response?.headers?.get?.("X-CSRF-Token") || "";
+  if (freshToken && tokenEl) tokenEl.content = freshToken;
+  return freshToken;
+}
+function clientHeaders(extra = {}) {
+  const tokenEl = $("meta[name=csrf-token]");
+  const headers = { "X-CSRF-Token": tokenEl?.content || "", ...extra };
+  if (isInFrame()) headers["X-BR-Frame"] = "1";
+  return headers;
+}
 async function api(path, method = "GET", body, rev, retried = false) {
   const tokenEl = $("meta[name=csrf-token]");
-  const headers = { "X-CSRF-Token": tokenEl?.content || "" };
+  const sentToken = tokenEl?.content || "";
+  const headers = clientHeaders();
   if (rev !== undefined) headers["If-Match"] = String(rev);
   let payload = body;
   if (payload !== undefined && !(payload instanceof FormData)) {
@@ -83,16 +103,27 @@ async function api(path, method = "GET", body, rev, retried = false) {
   } catch {
     throw Error("Connection interrupted. Your input is still here. Try again.");
   }
-  const freshToken = response.headers?.get?.("X-CSRF-Token");
-  if (freshToken && tokenEl) tokenEl.content = freshToken;
-  if (response.status === 403 && !retried && freshToken && method !== "GET") {
+  const freshToken = syncCsrfFromResponse(response);
+  if (
+    response.status === 403 &&
+    !retried &&
+    freshToken &&
+    freshToken !== sentToken &&
+    method !== "GET"
+  ) {
     return api(path, method, body, rev, true);
   }
   const value = await response.json().catch(() => null);
   if (!response.ok || !value) {
+    const cookiesBlocked =
+      response.status === 403 &&
+      retried &&
+      Boolean(freshToken && sentToken && freshToken !== sentToken);
     const err = Error(
-      value?.error?.message ||
-        "Unable to complete the request. Refresh and try again.",
+      cookiesBlocked
+        ? "Your browser is blocking session cookies. Allow cookies for this site or open it in a normal tab, then refresh."
+        : value?.error?.message ||
+            "Unable to complete the request. Refresh and try again.",
     );
     err.status = response.status;
     err.code = value?.error?.code || "";

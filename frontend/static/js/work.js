@@ -606,7 +606,10 @@ function openSource(s, e = {}, candidateIdx = null) {
     const download = $("a[download]", dialog);
     const image = $(".source-img", dialog);
     download.textContent = "Loading attachment…";
-    requestApi(projectPath() + "/attachments/" + s.id).then(async (response) => {
+    requestApi(projectPath() + "/attachments/" + s.id, {
+      credentials: "same-origin",
+      headers: typeof clientHeaders === "function" ? clientHeaders() : {},
+    }).then(async (response) => {
       if (!response.ok) throw Error("Could not load this attachment.");
       const blob = await response.blob();
       if (!dialog.open || !download.isConnected) return;
@@ -2055,9 +2058,18 @@ async function action(act, id) {
         if (briefPane === "notes") qs.set("include_notes", "1");
         if (modeParam === "generated") qs.set("draft_mode", "generated");
         const query = qs.toString() ? "?" + qs.toString() : "";
-        const result = await requestApi(projectPath() + "/export/" + act + query);
-        if (!result.ok)
-          throw Error("Could not export the document. Please retry.");
+        const result = await requestApi(projectPath() + "/export/" + act + query, {
+          credentials: "same-origin",
+          headers: typeof clientHeaders === "function" ? clientHeaders() : {},
+        });
+        if (typeof syncCsrfFromResponse === "function") syncCsrfFromResponse(result);
+        if (!result.ok) {
+          const errPayload = await result.json().catch(() => null);
+          throw Error(
+            errPayload?.error?.message ||
+              "Could not export the document. Please retry.",
+          );
+        }
         const href = URL.createObjectURL(await result.blob()),
           link = document.createElement("a");
         link.href = href;
@@ -2065,7 +2077,9 @@ async function action(act, id) {
           (p.title.replace(/[^\p{L}\p{N} -]/gu, "").trim() || "BriefReady") +
           "." +
           act;
+        document.body.appendChild(link);
         link.click();
+        link.remove();
         setTimeout(() => URL.revokeObjectURL(href), 30000);
       } finally {
         exportInFlight = false;
@@ -2243,7 +2257,7 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
-document.fonts.ready.then(() => $$("textarea[data-section]").forEach(resize));
+document.fonts?.ready?.then(() => $$("textarea[data-section]").forEach(resize));
 
 function showHint() {
   const host = $("#live-hint");

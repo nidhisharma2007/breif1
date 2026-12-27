@@ -34,6 +34,7 @@ import {
   getFile,
   getOrCreateSession,
   getProject,
+  hasSession,
   listRecentProjects,
   now,
   saveProject,
@@ -102,9 +103,35 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+function parseCookieValues(cookieHeader, name) {
+  if (!cookieHeader) return [];
+  const out = [];
+  for (const part of String(cookieHeader).split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    const key = part.slice(0, eq).trim();
+    if (key !== name) continue;
+    const raw = part.slice(eq + 1).trim();
+    if (!raw) continue;
+    let val = raw;
+    try {
+      val = decodeURIComponent(raw);
+    } catch {
+      val = raw;
+    }
+    if (!out.includes(val)) out.push(val);
+  }
+  return out;
+}
+
 // Session & CSRF middleware
 app.use((req, res, next) => {
-  const { id, session, isNew } = getOrCreateSession(req.cookies[COOKIE_NAME]);
+  const candidates = parseCookieValues(req.headers.cookie, COOKIE_NAME);
+  if (req.cookies[COOKIE_NAME] && !candidates.includes(req.cookies[COOKIE_NAME])) {
+    candidates.push(req.cookies[COOKIE_NAME]);
+  }
+  const matchedId = candidates.find((candidate) => hasSession(candidate));
+  const { id, session, isNew } = getOrCreateSession(matchedId);
   req.briefSession = session;
   res.locals.csrf = session.csrf;
   if (isNew) {
@@ -113,11 +140,19 @@ app.use((req, res, next) => {
       .trim()
       .toLowerCase();
     const isHttps = req.secure || fwdProto === "https";
+    const fetchDest = String(req.headers["sec-fetch-dest"] || "").toLowerCase();
+    const fetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+    const isCrossSiteFrame =
+      isHttps &&
+      (fetchDest === "iframe" ||
+        fetchDest === "frame" ||
+        fetchSite === "cross-site" ||
+        req.get("X-BR-Frame") === "1");
     res.cookie(COOKIE_NAME, id, {
       httpOnly: true,
-      sameSite: isHttps ? "none" : "lax",
+      sameSite: isCrossSiteFrame ? "none" : "lax",
       secure: isHttps,
-      partitioned: isHttps,
+      ...(isCrossSiteFrame ? { partitioned: true } : {}),
       path: "/",
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
