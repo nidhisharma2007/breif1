@@ -327,6 +327,7 @@ html {
   background: transparent;
 }
 .br-noir-art-png,
+.br-noir-art-webp,
 .br-noir-art-video {
   position: absolute;
   top: 0;
@@ -345,32 +346,46 @@ html {
 .br-noir-art-png {
   z-index: 1;
   opacity: 1;
-  transition: opacity 0.01s linear 0.2s;
+  transition: opacity 0.01s linear 0.18s;
 }
-.br-noir-art-video {
+.br-noir-art-webp {
   z-index: 2;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.2s var(--br-ui-ease);
+  transition: opacity 0.18s var(--br-ui-ease);
+}
+.br-noir-art-video {
+  z-index: 3;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.18s var(--br-ui-ease);
 }
 .br-noir-art-stage.is-fallback .br-noir-art-video {
   display: none !important;
+}
+.br-noir-art-stage.is-anim-webp .br-noir-art-webp {
+  visibility: visible;
+  opacity: 1;
+}
+.br-noir-art-stage.is-anim-webp .br-noir-art-png {
+  opacity: 0;
 }
 .br-noir-art-stage.is-playing .br-noir-art-video {
   visibility: visible;
   opacity: 1;
 }
-.br-noir-art-stage.is-playing .br-noir-art-png {
+.br-noir-art-stage.is-playing .br-noir-art-png,
+.br-noir-art-stage.is-playing .br-noir-art-webp {
   opacity: 0;
 }
 
-/* Subtle floating motion on PNG fallback for Safari/WebKit and non-WebM environments */
+/* Subtle floating motion if both WebM and animated WebP are unavailable */
 @keyframes br-noir-art-float {
   0%, 100% {
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, -8px, 0);
+    transform: translate3d(0, -10px, 0);
   }
 }
 @keyframes br-noir-shadow-pulse {
@@ -379,16 +394,20 @@ html {
     opacity: 0.92;
   }
   50% {
-    transform: scaleX(0.9);
-    opacity: 0.68;
+    transform: scaleX(0.88);
+    opacity: 0.62;
   }
+}
+@keyframes br-dd-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .br-noir-art-stage.is-static-float .br-noir-art-png {
   will-change: transform;
-  animation: br-noir-art-float 5.2s ease-in-out infinite;
+  animation: br-noir-art-float 4.2s ease-in-out infinite;
 }
 .br-noir-hero-art.is-static-float .br-noir-art-shadow {
-  animation: br-noir-shadow-pulse 5.2s ease-in-out infinite;
+  animation: br-noir-shadow-pulse 4.2s ease-in-out infinite;
 }
 
 /* Framed Luna Studio Interactive Sample crossing dark-to-white seam */
@@ -908,15 +927,15 @@ footer :focus-visible {
 
 /* One-time subtle non-blank scroll reveal (progressive enhancement via noir-motion.js) */
 .br-noir-reveal {
-  opacity: 0.96;
-  transform: translateY(8px);
+  opacity: 0.72;
+  transform: translate3d(0, 14px, 0);
   transition:
-    opacity var(--dur-page) var(--br-ui-ease),
-    transform var(--dur-page) var(--br-ui-ease);
+    opacity 0.42s var(--br-ui-ease),
+    transform 0.42s var(--br-ui-ease);
 }
 .br-noir-reveal.is-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
 }
 
 /* Tablet scaling (960px–1199px) */
@@ -1003,10 +1022,6 @@ footer :focus-visible {
     border-radius: 14px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
     animation: br-dd-in var(--dur-dd) var(--br-ui-ease);
-  }
-  @keyframes br-dd-in {
-    from { opacity: 0; transform: translateY(-6px); }
-    to { opacity: 1; transform: translateY(0); }
   }
   .topnav nav.show a {
     color: var(--br-ui-white);
@@ -1346,7 +1361,8 @@ footer :focus-visible {
     opacity: 1 !important;
     transform: none !important;
   }
-  .br-noir-art-video {
+  .br-noir-art-video,
+  .br-noir-art-webp {
     display: none !important;
   }
   .br-noir-art-png {
