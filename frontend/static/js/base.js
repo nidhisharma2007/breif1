@@ -10,13 +10,22 @@ const esc = (s) =>
       ],
   );
 const icon = (name) => '<i aria-hidden="true" data-lucide="' + name + '"></i>';
-const icons = () =>
-  lucide.createIcons({
-    attrs: { "aria-hidden": "true", "stroke-width": 1.85 },
-  });
+const icons = () => {
+  if (typeof lucide === "undefined" || typeof lucide.createIcons !== "function") {
+    return;
+  }
+  try {
+    lucide.createIcons({
+      attrs: { "aria-hidden": "true", "stroke-width": 1.85 },
+    });
+  } catch {
+    /* keep UI interactive if icon rendering fails */
+  }
+};
 let noticeTimer;
 function notify(msg, error = false, action = null) {
   const el = $("#notice");
+  if (!el) return;
   el.textContent = msg;
   if (action && action.label && typeof action.onClick === "function") {
     const sep = document.createTextNode(" · ");
@@ -65,7 +74,12 @@ async function api(path, method = "GET", body, rev, retried = false) {
   }
   let response;
   try {
-    response = await requestApi(path, { method, headers, body: payload });
+    response = await requestApi(path, {
+      method,
+      headers,
+      body: payload,
+      credentials: "same-origin",
+    });
   } catch {
     throw Error("Connection interrupted. Your input is still here. Try again.");
   }

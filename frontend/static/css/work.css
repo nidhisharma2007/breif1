@@ -109,6 +109,7 @@ body.drawer-open {
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--rail);
+  height: 100vh;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -1639,6 +1640,7 @@ dialog h3,
 }
 dialog {
   width: min(540px, 94vw);
+  max-height: 88vh;
   max-height: 88dvh;
   color: var(--br-ui-ink);
   border: 1px solid var(--br-ui-line);
@@ -1651,6 +1653,7 @@ dialog[open] {
 }
 dialog::backdrop {
   background: rgba(17, 17, 19, 0.52);
+  -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
 dialog > header {
@@ -1962,6 +1965,7 @@ mark {
     font-size: 12px;
   }
   #map {
+    height: clamp(380px, 62vh, 520px);
     height: clamp(380px, 62dvh, 520px);
     margin: 10px 0 8px;
   }

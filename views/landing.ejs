@@ -2,12 +2,69 @@
 <html lang="en">
 <head>
 <%- include('partials/head', { title: 'BriefReady — Crazy about clarity.', csrf }) %>
+<script>
+(function () {
+  var path = window.location.pathname;
+  if (path !== "/" && path !== "/index.html") return;
+  var landingHashes = { "#how": 1, "#capabilities": 1, "#categories": 1, "#faq": 1 };
+  if ("scrollRestoration" in history) {
+    try { history.scrollRestoration = "manual"; } catch (e) {}
+  }
+  function stripLandingHash() {
+    if (landingHashes[window.location.hash]) {
+      try {
+        history.replaceState(history.state, "", window.location.pathname + window.location.search);
+      } catch (e) {}
+    }
+  }
+  function jumpToTop() {
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    } catch (e) {
+      window.scrollTo(0, 0);
+    }
+  }
+  window.__brLandingUserInteracted = false;
+  stripLandingHash();
+  jumpToTop();
+  var markInteracted = function () {
+    window.__brLandingUserInteracted = true;
+  };
+  var navKeys = { ArrowDown: 1, ArrowUp: 1, PageDown: 1, PageUp: 1, Home: 1, End: 1, " ": 1 };
+  window.addEventListener("wheel", markInteracted, { passive: true, once: true });
+  window.addEventListener("touchmove", markInteracted, { passive: true, once: true });
+  window.addEventListener("pointerdown", markInteracted, { passive: true, once: true });
+  window.addEventListener("keydown", function (e) {
+    if (navKeys[e.key]) markInteracted();
+  }, { passive: true });
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted || !window.__brLandingUserInteracted) {
+      window.__brLandingUserInteracted = false;
+      stripLandingHash();
+      jumpToTop();
+    }
+  });
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!window.__brLandingUserInteracted) {
+      stripLandingHash();
+      jumpToTop();
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(function () {
+          if (!window.__brLandingUserInteracted && (window.scrollY || window.pageYOffset)) {
+            jumpToTop();
+          }
+        });
+      }
+    }
+  }, { once: true });
+})();
+</script>
 <link rel="preload" href="/assets/images/BriefReady-Checklist.png" as="image">
-<link rel="stylesheet" href="/assets/css/landing.css?v=20261226-8">
+<link rel="stylesheet" href="/assets/css/landing.css?v=20261226-11">
 <script defer src="/assets/vendor/lucide.min.js"></script>
-<script defer src="/assets/js/base.js?v=20261226-2"></script>
-<script defer src="/assets/js/landing.js?v=20261226-5"></script>
-<script defer src="/assets/js/noir-motion.js?v=20261226-8"></script>
+<script defer src="/assets/js/base.js?v=20261227-1"></script>
+<script defer src="/assets/js/landing.js?v=20261227-1"></script>
+<script defer src="/assets/js/noir-motion.js?v=20261227-1"></script>
 </head>
 <body class="br-noir-landing">
 <%
@@ -67,20 +124,20 @@ const faqs = [
 <div class="br-noir-hero-grid">
 <div class="hero-copy">
 <div class="tagline"><i data-lucide="sparkles"></i> Crazy about clarity.</div>
-<h1><span class="br-noir-h1-sans">Turn unclear</span> <span class="br-noir-h1-sans">ideas into</span><br><span class="br-noir-h1-serif">clear project briefs.</span></h1>
+<h1><span class="br-noir-h1-sans br-noir-h1-lead">Turn unclear</span> <span class="br-noir-h1-sans">ideas</span> <span class="br-noir-h1-tail"><span class="br-noir-h1-sans">into</span> <span class="br-noir-h1-serif">clear project briefs.</span></span></h1>
 <p>BriefReady turns messy requests, notes, and files into structured,<br class="wide"> editable briefs with every requirement linked to its source.</p>
 <div class="cta"><a class="action blue start" href="/workspace?new=1">Start a Project <i data-lucide="arrow-right"></i></a><a class="action explore" href="#capabilities"><i data-lucide="compass"></i>Explore Capabilities</a></div>
 </div>
 <div class="br-noir-hero-art" aria-hidden="true">
 <div class="br-noir-art-glow"></div>
-<svg class="br-noir-art-arcs" viewBox="0 0 600 600" fill="none" xmlns="http://www.w3.org/2000/svg" focusable="false">
+<svg class="br-noir-art-arcs" viewBox="0 0 600 600" preserveAspectRatio="xMidYMid meet" fill="none" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
 <circle cx="315" cy="300" r="244" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
 <circle cx="338" cy="300" r="192" stroke="rgba(217,33,46,0.14)" stroke-width="1" stroke-dasharray="4 10"/>
 <path d="M98 426C196 520 398 534 504 420" stroke="rgba(255,87,87,0.12)" stroke-width="1.2"/>
 </svg>
 <div class="br-noir-art-stage">
-<img class="br-noir-art-png" src="/assets/images/BriefReady-Checklist.png" alt="" decoding="async" fetchpriority="high">
-<video class="br-noir-art-video" data-src="/assets/images/BriefReady-Checklist.webm" poster="/assets/images/BriefReady-Checklist.png" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+<img class="br-noir-art-png" src="/assets/images/BriefReady-Checklist.png" alt="" width="800" height="800" decoding="async" fetchpriority="high">
+<video class="br-noir-art-video" data-src="/assets/images/BriefReady-Checklist.webm" width="800" height="800" muted loop playsinline webkit-playsinline preload="metadata" tabindex="-1" aria-hidden="true"></video>
 </div>
 <div class="br-noir-art-shadow"></div>
 </div>

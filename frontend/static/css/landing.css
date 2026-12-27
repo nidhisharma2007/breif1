@@ -1,22 +1,45 @@
 /* Noir × Iris Landing Page Stylesheet */
 
+/* Landing-only scroll override: neutralize Bootstrap smooth scroll on initial load/reset */
+html {
+  scroll-behavior: auto;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 .br-noir-landing {
   background: var(--br-ui-white);
   color: var(--br-ui-ink);
 }
 
+#how,
+#capabilities,
+#categories,
+#faq {
+  scroll-margin-top: 24px;
+}
+#how[tabindex="-1"]:focus:not(:focus-visible),
+#capabilities[tabindex="-1"]:focus:not(:focus-visible),
+#categories[tabindex="-1"]:focus:not(:focus-visible),
+#faq[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
 /* Dark hero band transitioning cleanly to white behind the interactive sample */
 .hero {
   --br-hero-seam: clamp(72px, 8vw, 124px);
+  --br-hero-pad: clamp(20px, 5vw, 64px);
   isolation: isolate;
   position: relative;
   text-align: left;
   background: var(--br-ui-white);
-  padding: 0 clamp(20px, 5vw, 64px);
+  padding: 0 var(--br-hero-pad);
 }
 .br-noir-hero-band {
-  margin-inline: calc(clamp(20px, 5vw, 64px) * -1);
-  padding-inline: clamp(20px, 5vw, 64px);
+  margin-left: calc(-1 * var(--br-hero-pad));
+  margin-right: calc(-1 * var(--br-hero-pad));
+  padding-left: var(--br-hero-pad);
+  padding-right: var(--br-hero-pad);
   padding-bottom: var(--br-hero-seam);
   background: var(--br-ui-surface-dark);
 }
@@ -103,15 +126,16 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* Split hero layout (50/50 centered, vertically aligned, no fixed height) */
+/* Split hero layout (balanced centered columns, vertically aligned, no fixed height) */
 .br-noir-hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
   align-items: center;
-  gap: clamp(24px, 4vw, 64px);
+  gap: clamp(24px, 3.6vw, 56px);
   width: 100%;
   max-width: 1280px;
-  margin-inline: auto;
+  margin-left: auto;
+  margin-right: auto;
   padding: clamp(24px, 3vw, 48px) 0 clamp(20px, 2.5vw, 36px);
   position: relative;
 }
@@ -152,18 +176,24 @@
 .hero h1 {
   margin: 22px 0 22px;
   color: var(--br-ui-white);
-  font-size: clamp(56px, 5.2vw, 72px);
+  font-size: clamp(46px, 4.4vw, 66px);
   font-weight: 700;
-  letter-spacing: -0.038em;
-  line-height: 1.04;
+  letter-spacing: -0.036em;
+  line-height: 1.05;
+  text-wrap: balance;
 }
 .br-noir-h1-sans {
   color: var(--br-ui-white);
   font-family: var(--br-ui-sans);
   font-weight: 700;
 }
+.br-noir-h1-tail {
+  display: block;
+  white-space: nowrap;
+  margin-top: 2px;
+}
 .br-noir-h1-serif {
-  display: inline-block;
+  display: inline;
   color: var(--br-ui-coral);
   font-family: var(--br-ui-serif);
   font-style: italic;
@@ -171,7 +201,6 @@
   font-size: 0.96em;
   letter-spacing: -0.025em;
   line-height: 1.08;
-  margin-top: 2px;
 }
 
 .hero-copy p {
@@ -224,21 +253,34 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
 }
 
-/* Right-side 3D checklist artwork slot (single bounded area, one media layer visible at a time) */
+/* Right-side 3D checklist artwork slot (single bounded square container, PNG default fallback) */
 .br-noir-hero-art {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: min(520px, 42vw);
+  max-width: min(500px, 42vw);
   aspect-ratio: 1 / 1;
   min-width: 0;
-  margin-inline: auto;
+  margin-left: auto;
+  margin-right: auto;
   isolation: isolate;
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
+}
+@supports not (aspect-ratio: 1 / 1) {
+  .br-noir-hero-art::before {
+    content: "";
+    display: block;
+    padding-top: 100%;
+  }
 }
 .br-noir-art-glow {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   z-index: 0;
   border-radius: 50%;
@@ -253,12 +295,19 @@
 .br-noir-art-arcs,
 .br-noir-art-stage {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 .br-noir-art-arcs {
   z-index: 1;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
   pointer-events: none;
 }
 .br-noir-art-shadow {
@@ -271,13 +320,19 @@
   border-radius: 50%;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0) 72%);
   pointer-events: none;
+  transform-origin: center center;
 }
 .br-noir-art-stage {
   z-index: 2;
+  background: transparent;
 }
 .br-noir-art-png,
 .br-noir-art-video {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   display: block;
   width: 100%;
@@ -285,21 +340,55 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  transition: opacity 0.32s var(--br-ui-ease);
+  background: transparent;
 }
 .br-noir-art-png {
   z-index: 1;
   opacity: 1;
+  transition: opacity 0.01s linear 0.2s;
 }
 .br-noir-art-video {
   z-index: 2;
   opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s var(--br-ui-ease);
+}
+.br-noir-art-stage.is-fallback .br-noir-art-video {
+  display: none !important;
 }
 .br-noir-art-stage.is-playing .br-noir-art-video {
+  visibility: visible;
   opacity: 1;
 }
 .br-noir-art-stage.is-playing .br-noir-art-png {
   opacity: 0;
+}
+
+/* Subtle floating motion on PNG fallback for Safari/WebKit and non-WebM environments */
+@keyframes br-noir-art-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+@keyframes br-noir-shadow-pulse {
+  0%, 100% {
+    transform: scaleX(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scaleX(0.9);
+    opacity: 0.68;
+  }
+}
+.br-noir-art-stage.is-static-float .br-noir-art-png {
+  will-change: transform;
+  animation: br-noir-art-float 5.2s ease-in-out infinite;
+}
+.br-noir-hero-art.is-static-float .br-noir-art-shadow {
+  animation: br-noir-shadow-pulse 5.2s ease-in-out infinite;
 }
 
 /* Framed Luna Studio Interactive Sample crossing dark-to-white seam */
@@ -832,8 +921,11 @@ footer :focus-visible {
 
 /* Tablet scaling (960px–1199px) */
 @media (max-width: 1199px) {
+  .hero h1 {
+    font-size: clamp(40px, 4.15vw, 52px);
+  }
   .br-noir-hero-art {
-    max-width: 440px;
+    max-width: 420px;
   }
   .window aside {
     width: 196px;
@@ -965,11 +1057,15 @@ footer :focus-visible {
 @media (max-width: 650px) {
   .hero {
     --br-hero-seam: 40px;
-    padding-inline: 18px;
+    --br-hero-pad: 18px;
   }
-  .br-noir-hero-band {
-    margin-inline: -18px;
-    padding-inline: 18px;
+  .br-noir-h1-tail {
+    display: block;
+    white-space: nowrap;
+    margin-top: 2px;
+  }
+  .br-noir-h1-serif {
+    display: inline;
   }
   .block {
     padding: 58px 18px;
@@ -1019,7 +1115,7 @@ footer :focus-visible {
     font-size: 13px;
   }
   .hero h1 {
-    font-size: clamp(32px, 9.2vw, 40px);
+    font-size: clamp(32px, 8.6vw, 40px);
     margin: 16px 0 14px;
     line-height: 1.08;
   }
@@ -1154,8 +1250,20 @@ footer :focus-visible {
   }
 }
 
-/* Stack hero CTAs cleanly when they don't comfortably fit side by side */
+/* Stack hero CTAs cleanly and switch to balanced 3-line headline at <=520px */
 @media (max-width: 520px) {
+  .br-noir-h1-lead {
+    display: block;
+  }
+  .br-noir-h1-tail {
+    display: inline;
+    white-space: normal;
+    margin-top: 0;
+  }
+  .br-noir-h1-serif {
+    display: block;
+    margin-top: 2px;
+  }
   .cta {
     flex-direction: column;
     align-items: stretch;
@@ -1169,11 +1277,7 @@ footer :focus-visible {
 
 @media (max-width: 390px) {
   .hero {
-    padding-inline: 16px;
-  }
-  .br-noir-hero-band {
-    margin-inline: -16px;
-    padding-inline: 16px;
+    --br-hero-pad: 16px;
   }
   .block {
     padding-inline: 16px;
@@ -1247,5 +1351,11 @@ footer :focus-visible {
   }
   .br-noir-art-png {
     opacity: 1 !important;
+    animation: none !important;
+    transform: none !important;
+  }
+  .br-noir-art-shadow {
+    animation: none !important;
+    transform: none !important;
   }
 }

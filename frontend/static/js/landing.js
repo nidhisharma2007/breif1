@@ -1,12 +1,113 @@
-$("#menu").onclick = () =>
-  $("#menu").setAttribute(
-    "aria-expanded",
-    $("#links").classList.toggle("show"),
+const reducedMotionQuery =
+  typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : { matches: false };
+const landingSectionIds = new Set(["how", "capabilities", "categories", "faq"]);
+
+function clearLandingHash() {
+  if (landingSectionIds.has((window.location.hash || "").slice(1))) {
+    try {
+      history.replaceState(
+        history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    } catch {
+      /* noop */
+    }
+  }
+}
+
+function closeMobileNav() {
+  $("#links")?.classList.remove("show");
+  $("#menu")?.setAttribute("aria-expanded", "false");
+}
+
+function isPlainLeftClick(e) {
+  return (
+    !e.defaultPrevented &&
+    e.button === 0 &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.shiftKey &&
+    !e.altKey
   );
-$("#links").onclick = () => {
-  $("#links").classList.remove("show");
-  $("#menu").setAttribute("aria-expanded", false);
-};
+}
+
+function scrollToLandingTarget(target) {
+  window.__brLandingUserInteracted = true;
+  closeMobileNav();
+  clearLandingHash();
+  const behavior = reducedMotionQuery.matches ? "auto" : "smooth";
+  try {
+    target.scrollIntoView({ behavior, block: "start" });
+  } catch {
+    const top = Math.max(
+      0,
+      target.getBoundingClientRect().top + (window.scrollY || window.pageYOffset),
+    );
+    window.scrollTo(0, top);
+  }
+  const needsTabIndex = !target.hasAttribute("tabindex") && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
+  if (needsTabIndex) target.setAttribute("tabindex", "-1");
+  try {
+    target.focus({ preventScroll: true });
+  } catch {
+    /* noop */
+  }
+}
+
+const menuBtn = $("#menu");
+const linksNav = $("#links");
+if (menuBtn && linksNav) {
+  menuBtn.onclick = () =>
+    menuBtn.setAttribute(
+      "aria-expanded",
+      linksNav.classList.toggle("show"),
+    );
+  linksNav.onclick = () => closeMobileNav();
+}
+
+document.addEventListener("click", (e) => {
+  if (!isPlainLeftClick(e)) return;
+  const link = e.target.closest("a[href]");
+  if (!link) return;
+  if (link.target && link.target !== "_self") return;
+  if (link.hasAttribute("download")) return;
+
+  const rawHref = link.getAttribute("href") || "";
+
+  // Same-page section links (#how, #capabilities, #categories, #faq)
+  if (rawHref.startsWith("#") && rawHref.length > 1) {
+    const id = rawHref.slice(1);
+    if (!landingSectionIds.has(id)) return;
+    const target = document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    scrollToLandingTarget(target);
+    return;
+  }
+
+  // Clicking the BriefReady logo while already on the landing page smoothly returns to top
+  const isHomeLink =
+    link.classList.contains("brand") &&
+    (rawHref === "/" || rawHref === "./" || rawHref === "index.html");
+  if (
+    isHomeLink &&
+    (window.location.pathname === "/" || window.location.pathname === "/index.html")
+  ) {
+    e.preventDefault();
+    window.__brLandingUserInteracted = true;
+    closeMobileNav();
+    clearLandingHash();
+    const behavior = reducedMotionQuery.matches ? "auto" : "smooth";
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+  }
+});
 const demoPreviewEl = $("#demo-preview-data");
 let demoData = null;
 try {
@@ -117,7 +218,9 @@ function preview(tab = 1, selected = 0) {
       esc(previewBrief.pending) +
       "</p>",
   ];
-  $("#sample-content").innerHTML =
+  const sampleEl = $("#sample-content");
+  if (!sampleEl) return;
+  sampleEl.innerHTML =
     '<div class="sample-header"><h3>' +
     headings[tab] +
     "</h3>" +
@@ -130,10 +233,13 @@ function preview(tab = 1, selected = 0) {
     pages[tab];
   icons();
 }
-$("#how").onclick = (e) => {
-  let b = e.target.closest("button");
-  if (!b) return;
-  if (b.dataset.tab !== undefined) preview(+b.dataset.tab);
-  if (b.dataset.filter !== undefined) preview(1, +b.dataset.filter);
-};
+const howSection = $("#how");
+if (howSection) {
+  howSection.onclick = (e) => {
+    let b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.tab !== undefined) preview(+b.dataset.tab);
+    if (b.dataset.filter !== undefined) preview(1, +b.dataset.filter);
+  };
+}
 preview();

@@ -108,11 +108,16 @@ app.use((req, res, next) => {
   req.briefSession = session;
   res.locals.csrf = session.csrf;
   if (isNew) {
-    const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
+    const fwdProto = String(req.headers["x-forwarded-proto"] || "")
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    const isHttps = req.secure || fwdProto === "https";
     res.cookie(COOKIE_NAME, id, {
       httpOnly: true,
       sameSite: isHttps ? "none" : "lax",
       secure: isHttps,
+      partitioned: isHttps,
       path: "/",
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });

@@ -114,7 +114,10 @@ async function perform(fn, el) {
     if (el) el.disabled = false;
   }
 }
-const drawerQuery = matchMedia("(max-width: 1024px)");
+const drawerQuery =
+  typeof window.matchMedia === "function"
+    ? window.matchMedia("(max-width: 1024px)")
+    : { matches: false, addEventListener() {}, addListener() {} };
 function syncSidebarA11y() {
   const shell = $("#shell");
   const rail = $("#rail");
@@ -2194,22 +2197,24 @@ boot().catch((e) => {
 });
 let priorWidth = 0;
 let resizeRaf = 0;
-new ResizeObserver(([entry]) => {
-  const width = Math.round(entry.contentRect.width);
-  if (width === priorWidth) return;
-  priorWidth = width;
-  if (resizeRaf) cancelAnimationFrame(resizeRaf);
-  resizeRaf = requestAnimationFrame(() => {
-    resizeRaf = 0;
-    if (tab === "brief") $$("textarea[data-section]").forEach(resize);
-    if (tab === "relationships" && cy) {
-      cy.resize();
-      if (!graphUserInteracted) {
-        fitGraphViewport();
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(([entry]) => {
+    const width = Math.round(entry.contentRect.width);
+    if (width === priorWidth) return;
+    priorWidth = width;
+    if (resizeRaf) cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
+      if (tab === "brief") $$("textarea[data-section]").forEach(resize);
+      if (tab === "relationships" && cy) {
+        cy.resize();
+        if (!graphUserInteracted) {
+          fitGraphViewport();
+        }
       }
-    }
-  });
-}).observe(content);
+    });
+  }).observe(content);
+}
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !dialog.open) {
     if ($("#shell").classList.contains("drawer")) {
